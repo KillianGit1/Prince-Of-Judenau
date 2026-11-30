@@ -1,0 +1,9 @@
+{
+  "name": "prince-of-judenau",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prince Of Judenau – 2.5D Arcade Jump'n'Run (Phaser 3)",
+  "scripts": {
+    "build": "node tools/build.mjs"
+  }
+}

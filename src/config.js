@@ -1,0 +1,108 @@
+// Konstanten & Getreidearten (Bodenmaterial je Level)
+export const STAGE_H = 540;      // logische Spielhöhe (Breite ergibt sich aus Seitenverhältnis)
+export const MAX_LEVEL = 50;
+export const hex = (s) => parseInt(s.replace('#', ''), 16);
+
+export const GRAINS = [
+  {
+    id: 'weizen',
+    name: 'Weizen',
+    top: '#eab308',
+    bevel: '#facc15',
+    mid: '#ca8a04',
+    deep: '#713f12',
+    kernel: '#fef08a',
+    speedMult: 1.0,
+    jumpMult: 1.0,
+    accelMult: 1.0,
+    wave: 1.6
+  },
+  {
+    id: 'mais',
+    name: 'Mais',
+    top: '#f59e0b',
+    bevel: '#fde047',
+    mid: '#d97706',
+    deep: '#78350f',
+    kernel: '#fef9c3',
+    speedMult: 0.96,
+    jumpMult: 1.05,
+    accelMult: 0.95,
+    wave: 2.5
+  },
+  {
+    id: 'gerste',
+    name: 'Gerste',
+    top: '#d97706',
+    bevel: '#fbbf24',
+    mid: '#b45309',
+    deep: '#5c2d0c',
+    kernel: '#fde68a',
+    speedMult: 1.04,
+    jumpMult: 1.0,
+    accelMult: 1.08,
+    wave: 1.3
+  },
+  {
+    id: 'roggen',
+    name: 'Roggen',
+    top: '#92400e',
+    bevel: '#b45309',
+    mid: '#78350f',
+    deep: '#451a03',
+    kernel: '#fbbf24',
+    speedMult: 0.92,
+    jumpMult: 0.99,
+    accelMult: 1.15,
+    wave: 2.8
+  },
+  {
+    id: 'hafer',
+    name: 'Hafer',
+    top: '#e2c792',
+    bevel: '#f3e5c3',
+    mid: '#bfa065',
+    deep: '#6b5632',
+    kernel: '#ffffff',
+    speedMult: 1.08,
+    jumpMult: 1.02,
+    accelMult: 0.72,
+    wave: 1.1
+  },
+  {
+    id: 'sonnenblume',
+    name: 'Sonnenblume',
+    top: '#374151',
+    bevel: '#4b5563',
+    mid: '#1f2937',
+    deep: '#111827',
+    kernel: '#f59e0b',
+    speedMult: 0.95,
+    jumpMult: 1.01,
+    accelMult: 1.22,
+    wave: 3.1
+  }
+];
+
+export function getGrainForLevel(lv) {
+  return GRAINS[(lv - 1) % GRAINS.length];
+}
+
+
+// ---------------------------------------------------------------------------
+// BOSSE: Mini-Bosse in Level 10/20/30/40, End-Boss in Level 50.
+// Je höher das Level, desto mehr Leben, Tempo, Angriffe und kürzere Pausen.
+//   hp      = Treffer bis zum Sieg (Schwert oder Draufspringen = je 1)
+//   speed   = Laufgeschwindigkeit, charge = Geschwindigkeit beim Sturmangriff
+//   cd      = Pause zwischen Angriffen (Sekunden)
+//   attacks = freigeschaltete Angriffe: charge (Sturmangriff), slam (Sprung + Schockwellen),
+//             throw (Sack-Würfe), summon (ruft Mäuse)
+// ---------------------------------------------------------------------------
+export const BOSS_LEVELS = [10, 20, 30, 40, 50];
+export const BOSS_DEFS = {
+  10: { tier: 1, name: 'Vinko',  hp: 16, scale: 1.0,  speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge'] },
+  20: { tier: 2, name: 'Huso',   hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
+  30: { tier: 3, name: 'Petru',  hp: 38, scale: 1.16, speed: 98,  charge: 370, cd: 1.6,  attacks: ['charge', 'slam', 'throw'] },
+  40: { tier: 4, name: 'Markus', hp: 52, scale: 1.26, speed: 112, charge: 400, cd: 1.4,  attacks: ['charge', 'slam', 'throw', 'summon'] },
+  50: { tier: 5, name: 'Arni',   hp: 75, scale: 1.42, speed: 128, charge: 440, cd: 1.15, attacks: ['charge', 'slam', 'throw', 'summon'] }
+};

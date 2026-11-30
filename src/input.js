@@ -1,0 +1,41 @@
+// Gemeinsamer Eingabezustand: Tastatur + Touch-Buttons werden zusammengeführt.
+export const kb = { left: false, right: false, up: false, down: false, attack: false };
+export const touch = { left: false, right: false, up: false, down: false, attack: false };
+
+export function getInput() {
+  return {
+    left: kb.left || touch.left,
+    right: kb.right || touch.right,
+    up: kb.up || touch.up,
+    down: kb.down || touch.down,
+    attack: kb.attack || touch.attack
+  };
+}
+
+const KEYMAP = {
+  ArrowLeft: 'left', KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right',
+  ArrowUp: 'up', KeyW: 'up', Space: 'up',
+  ArrowDown: 'down', KeyS: 'down',
+  KeyJ: 'attack', KeyK: 'attack', KeyZ: 'attack', KeyX: 'attack', Enter: 'attack'
+};
+
+export function bindKeyboard({ onAttack, onReset, onUnlock }) {
+  window.addEventListener('keydown', (e) => {
+    const act = KEYMAP[e.code];
+    if (act || e.code === 'KeyR') e.preventDefault();
+    onUnlock && onUnlock();
+    if (act) {
+      kb[act] = true;
+      if (act === 'attack' && !e.repeat) onAttack && onAttack();
+    }
+    if (e.code === 'KeyR' && !e.repeat) onReset && onReset();
+  });
+  window.addEventListener('keyup', (e) => {
+    const act = KEYMAP[e.code];
+    if (act) kb[act] = false;
+  });
+  window.addEventListener('blur', () => {
+    for (const k of Object.keys(kb)) kb[k] = false;
+  });
+}
