@@ -1,0 +1,18 @@
+{
+  "name": "Prince Of Judenau",
+  "short_name": "Prince",
+  "description": "2.5D Arcade Jump'n'Run im Getreidespeicher – 50 Level.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070a10",
+  "theme_color": "#070a10",
+  "lang": "de",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
