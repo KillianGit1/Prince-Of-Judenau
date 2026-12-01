@@ -1,7 +1,7 @@
 // Offline-Cache. Bei neuen Spielversionen VERSION erhöhen.
-const VERSION = 'pj-v8';
+const VERSION = 'pj-v9';
 const CORE = [
-  './', './index.html', './manifest.webmanifest', './install.html',
+  './', './index.html', './manifest.webmanifest', './install.html', './leaderboard-config.js',
   './vendor/phaser.min.js',
   './dist/game.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.png', './icons/apple-touch-icon.png'

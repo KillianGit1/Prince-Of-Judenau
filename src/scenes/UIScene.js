@@ -1,5 +1,6 @@
 import { touch } from '../input.js';
 import { MAX_LEVEL, getGrainForLevel } from '../config.js';
+import { isConfigured } from '../leaderboard.js';
 
 const FONT = "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif";
 
@@ -27,6 +28,7 @@ export class UIScene extends Phaser.Scene {
 
     // Obere Buttons (rechts)
     this.topBtns = [
+      ...(isConfigured() ? [{ id: 'board', label: '🏆', color: '#fcd34d' }] : []),
       { id: 'levels', label: 'LEVEL 1–50', color: '#fcd34d' },
       { id: 'reset', label: '↻', color: '#e2e8f0' },
       { id: 'sound', label: '🔊', color: '#e2e8f0' },
@@ -72,8 +74,8 @@ export class UIScene extends Phaser.Scene {
         .setColor(d.enraged ? '#fdba74' : '#fde68a');
       this.drawGfx();
     });
-    ev.on('victory', (score) => this.showVictory(score));
-    ev.on('gameover', (score, level) => this.showGameOver(score, level));
+    ev.on('victory', (score, run) => this.showVictory(score, run));
+    ev.on('gameover', (score, level, run) => this.showGameOver(score, level, run));
 
     this.layoutKey = '';
     this.layout(true);
@@ -105,6 +107,7 @@ export class UIScene extends Phaser.Scene {
     const ev = this.game.events;
     if (this.modal) return;
     if (id === 'levels') this.openLevels();
+    else if (id === 'board') ev.emit('lb:open', {});
     else if (id === 'reset') ev.emit('ui:reset');
     else if (id === 'sound') {
       this.muted = !this.muted;
@@ -318,10 +321,11 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
-  showVictory(score) {
+  showVictory(score, run) {
     if (this.modal) this.closeModal();
     const { c, cw, ch } = this.openModal();
-    const w = Math.min(cw - 24, 420), h = Math.min(ch - 16, 290);
+    const board = isConfigured();
+    const w = Math.min(cw - 24, 420), h = Math.min(ch - 16, board ? 350 : 290);
     const x = (cw - w) / 2, y = (ch - h) / 2;
     const panel = this.add.graphics();
     panel.fillStyle(0x0f172a, 1); panel.fillRoundedRect(x, y, w, h, 22);
@@ -332,28 +336,44 @@ export class UIScene extends Phaser.Scene {
     c.add(this.txt('PRINZESSIN GERETTET!', 22, '#fcd34d').setOrigin(0.5, 0).setPosition(mid, y + 58));
     c.add(this.txt('Prince Of Judenau hat alle 50 Getreidespeicher-Level\nbezwungen und die Prinzessin befreit!', 12, '#cbd5e1', { align: 'center' })
       .setOrigin(0.5, 0).setPosition(mid, y + 94));
-    c.add(this.txt(`PUNKTE: ${Math.floor(score)}`, 16, '#6ee7b7').setOrigin(0.5, 0).setPosition(mid, y + 145));
-    this.button(c, mid, y + h - 44, w - 48, 44, 'NOCHMAL SPIELEN (LVL 1)', 0xf59e0b, '#0f172a', 14, () => {
+    c.add(this.txt(`Level geschafft: ${run ? run.cleared : 50}/50  •  PUNKTE: ${Math.floor(score)}`, 16, '#6ee7b7').setOrigin(0.5, 0).setPosition(mid, y + 145));
+    if (board) {
+      const canEnter = run && run.valid && run.cleared >= 1;
+      this.button(c, mid, y + h - 104, w - 48, 44, canEnter ? '🏆 IN BESTENLISTE EINTRAGEN' : '🏆 BESTENLISTE ANSEHEN', canEnter ? 0x2563eb : 0x1e293b, '#ffffff', 14, () => {
+        this.game.events.emit('lb:open', { entry: run ? { id: run.id, valid: run.valid, levels: run.cleared, score } : null });
+      });
+    }
+    this.button(c, mid, y + h - 46, w - 48, 44, 'NOCHMAL SPIELEN (LVL 1)', 0xf59e0b, '#0f172a', 14, () => {
       this.closeModal();
       this.game.events.emit('ui:again');
     });
   }
 
-  showGameOver(score, level) {
+
+  showGameOver(score, level, run) {
     if (this.modal) this.closeModal();
     const { c, cw, ch } = this.openModal();
-    const w = Math.min(cw - 24, 420), h = Math.min(ch - 16, 230);
+    const board = isConfigured();
+    const w = Math.min(cw - 24, 420), h = Math.min(ch - 16, board ? 292 : 230);
     const x = (cw - w) / 2, y = (ch - h) / 2, mid = cw / 2;
+    const cleared = run ? run.cleared : 0;
     const panel = this.add.graphics();
     panel.fillStyle(0x0f172a, 1); panel.fillRoundedRect(x, y, w, h, 22);
     panel.lineStyle(3, 0xef4444, 1); panel.strokeRoundedRect(x, y, w, h, 22);
     c.add(panel);
     c.add(this.txt('GAME OVER', 28, '#f87171').setOrigin(0.5, 0).setPosition(mid, y + 18));
     c.add(this.txt('Alle Herzen verloren!', 14, '#cbd5e1').setOrigin(0.5, 0).setPosition(mid, y + 62));
-    c.add(this.txt(`Erreicht: Level ${level}  •  PUNKTE: ${Math.floor(score)}`, 14, '#6ee7b7').setOrigin(0.5, 0).setPosition(mid, y + 92));
+    c.add(this.txt(`Level geschafft: ${cleared}/50  •  PUNKTE: ${Math.floor(score)}`, 14, '#6ee7b7').setOrigin(0.5, 0).setPosition(mid, y + 92));
+    if (board) {
+      const canEnter = run && run.valid && cleared >= 1;
+      this.button(c, mid, y + h - 104, w - 48, 44, canEnter ? '🏆 IN BESTENLISTE EINTRAGEN' : '🏆 BESTENLISTE ANSEHEN', canEnter ? 0x2563eb : 0x1e293b, '#ffffff', 14, () => {
+        this.game.events.emit('lb:open', { entry: run ? { id: run.id, valid: run.valid, levels: cleared, score } : null });
+      });
+    }
     this.button(c, mid, y + h - 46, w - 48, 46, 'VON VORNE ANFANGEN (LEVEL 1)', 0xf59e0b, '#0f172a', 14, () => {
       this.closeModal();
       this.game.events.emit('ui:again');
     });
   }
+
 }

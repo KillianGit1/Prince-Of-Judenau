@@ -34,8 +34,8 @@ export class GameScene extends Phaser.Scene {
       levelLoaded: () => this.buildWorld(),
       points: (x, y, n, big) => this.pointsPopup(x, y, n, big),
       boss: (d) => this.game.events.emit('boss', d),
-      victory: (score) => this.game.events.emit('victory', score),
-      gameOver: (score, level) => this.game.events.emit('gameover', score, level)
+      victory: (score, run) => this.game.events.emit('victory', score, run),
+      gameOver: (score, level, run) => this.game.events.emit('gameover', score, level, run)
     };
     this.logic = new GameLogic(hooks);
 
@@ -48,8 +48,8 @@ export class GameScene extends Phaser.Scene {
     ev.on('ui:ready', () => { this.emitHud(); });
     ev.on('ui:modal', (open) => { this.uiPaused = open; });
     ev.on('ui:reset', () => this.logic.restartLevel());
-    ev.on('ui:level', (n) => this.logic.loadLevel(n, false));
-    ev.on('ui:again', () => { this.logic.score = 0; this.logic.loadLevel(1, false); });
+    ev.on('ui:level', (n) => this.logic.startRun(n));
+    ev.on('ui:again', () => this.logic.startRun(1));
     ev.on('ui:sound', () => this.sound2.toggle());
     ev.on('ui:unlock', () => this.sound2.unlock());
 

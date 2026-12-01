@@ -2,6 +2,7 @@ import { BootScene } from './scenes/BootScene.js';
 import { GameScene } from './scenes/GameScene.js';
 import { UIScene } from './scenes/UIScene.js';
 import { initInstall } from './install.js';
+import { openLeaderboard } from './leaderboard.js';
 
 // Das Spiel rendert in Gerätepixeln (scharf auf Retina/Handy-Displays, max. 2x);
 // Phaser (Scale.FIT) skaliert das Canvas per CSS auf den Container.
@@ -33,7 +34,8 @@ const game = new Phaser.Game({
   callbacks: { preBoot: (g) => g.registry.set('dpr', dpr) }
 });
 
-window.__game = game;   // zum Debuggen in der Browser-Konsole
+window.__game = game;
+game.events.on('lb:open', (payload) => openLeaderboard(game, payload));   // Bestenliste (HTML-Fenster)   // zum Debuggen in der Browser-Konsole
 
 let ready = false;
 game.events.once(Phaser.Core.Events.READY, () => { ready = true; onResize(); });

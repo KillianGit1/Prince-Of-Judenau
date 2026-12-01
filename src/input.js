@@ -22,6 +22,8 @@ const KEYMAP = {
 
 export function bindKeyboard({ onAttack, onReset, onUnlock }) {
   window.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;   // z. B. Namenseingabe
     const act = KEYMAP[e.code];
     if (act || e.code === 'KeyR') e.preventDefault();
     onUnlock && onUnlock();

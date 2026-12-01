@@ -27,9 +27,9 @@ function visit(id) {
     return `const { ${destructure} } = __m[${JSON.stringify(dep)}];`;
   });
 
-  // export const|let|var|function|class name
+  // export const|let|var|function|async function|class name
   const names = [];
-  code = code.replace(/^export\s+(const|let|var|function|class)\s+(\w+)/gm, (_, kind, name) => {
+  code = code.replace(/^export\s+(async\s+function|const|let|var|function|class)\s+(\w+)/gm, (_, kind, name) => {
     names.push(name);
     return `${kind} ${name}`;
   });

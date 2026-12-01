@@ -16,7 +16,9 @@ export class GameLogic {
     this.h = hooks;
     const sv = loadSave();
     this.maxUnlocked = sv.maxUnlocked;
-    this.score = sv.score;
+    this.score = 0;                          // Punkte zählen pro Run (Start bei 0)
+    this.runCounter = 1;
+    this.run = { id: 1, cleared: 0, valid: true };   // Run = Spielstart bis Game Over/Sieg
     this.levelNum = 1;
     this.level = null;
     this.paused = false;
@@ -42,6 +44,14 @@ export class GameLogic {
   }
 
   /** +1 rotes Herz; sind die roten voll, stattdessen +1 blaues Schild-Herz. Gibt 'red' | 'blue' | 'full' zurück. */
+  /** Neuer Run: Punkte 0, Level-Zähler 0. Nur ein Start bei Level 1 zählt für die Bestenliste. */
+  startRun(levelNum = 1) {
+    this.runCounter += 1;
+    this.run = { id: this.runCounter, cleared: 0, valid: levelNum === 1 };
+    this.score = 0;
+    this.loadLevel(levelNum, false);
+  }
+
   /** Punkte vergeben; mit Position (x,y) erscheint ein "+N"-Popup an dieser Stelle der Welt. */
   addScore(n, x, y, big = false) {
     if (n <= 0) return;
@@ -74,7 +84,7 @@ export class GameLogic {
     this.paused = true;
     this.h.sound.gameOver();
     this.h.hud();
-    this.h.gameOver(this.score, this.levelNum);
+    this.h.gameOver(this.score, this.levelNum, { ...this.run });
   }
 
   /** Level neu starten mit den Herzen/Punkten vom Levelbeginn (kein Heilungs-Trick). */
@@ -435,10 +445,12 @@ export class GameLogic {
       this.save();
       this.h.hud();
 
+      this.run.cleared += 1;                       // Level geschafft (zählt für die Bestenliste)
+
       if (lv.levelNum >= MAX_LEVEL || g.isPrincess) {
         sound.victoryFanfare();
         this.paused = true;
-        this.h.victory(this.score);
+        this.h.victory(this.score, { ...this.run });
       } else {
         sound.levelClear();
         const next = lv.levelNum + 1;

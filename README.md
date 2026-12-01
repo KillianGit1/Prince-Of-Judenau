@@ -46,6 +46,25 @@ Tipp: Ein Tag wie `v1.0` (Repo → Releases → „Create a new release") legt d
 
 *Die APK ist eine Debug-Version (nicht für den Play Store). Auf dem iPhone ist ein Datei-Download außerhalb des App Stores nicht möglich – dort ist die Home-Bildschirm-Installation der Weg (App Store/TestFlight würde einen Apple-Developer-Account für 99 $/Jahr brauchen).*
 
+## Online-Bestenliste
+Nach jedem Run (Game Over oder Sieg) kannst du dich mit **Namen, geschafften Leveln und Punkten** in eine weltweite Bestenliste eintragen. Sie lässt sich nach **Level** oder **Punkten** sortieren und ist jederzeit über den **🏆-Button** oben im Spiel einsehbar.
+
+- Ein *Run* geht vom Start bei Level 1 bis Game Over oder Sieg. Die Punkte zählen pro Run (Start bei 0).
+- Eintragen kannst du dich ab **1 geschafftem Level**. Wer über die **Level-Auswahl** startet, kann die Liste nur ansehen (zählt nicht).
+- Ein Run lässt sich nur **einmal** eintragen.
+
+### Einmalig einrichten (ca. 10 Minuten, kostenlos)
+Die Bestenliste speichert die Daten bei [Supabase](https://supabase.com) (kostenloser Tarif). Ohne Einrichtung bleibt sie im Spiel unsichtbar – alles andere funktioniert wie bisher.
+1. **Konto & Projekt:** Auf supabase.com registrieren → **New project** (Name z. B. `prince-of-judenau`, ein Datenbank-Passwort vergeben und notieren, Region z. B. Frankfurt) → ca. 2 Minuten warten.
+2. **Tabelle anlegen:** Links **SQL Editor → New query** → den kompletten Inhalt von `leaderboard/supabase.sql` einfügen → **Run**.
+3. **Zugangsdaten kopieren:** **Project Settings → API Keys** (bzw. „Data API"): die **Project URL** (`https://xxxx.supabase.co`) und den **Publishable key** (`sb_publishable_…`; bei älteren Projekten der `anon`-Key) kopieren. *Den „secret"-/„service_role"-Key niemals verwenden oder weitergeben.*
+4. **Eintragen:** Auf GitHub die Datei `leaderboard-config.js` öffnen → Stift-Symbol (Edit) → bei `url` und `key` einfügen → **Commit changes**. Nach 1–2 Minuten ist die Bestenliste im Spiel aktiv (ggf. Seite neu laden). Es ist **kein Neubau nötig**.
+
+### Gut zu wissen
+- **Pause:** Kostenlose Supabase-Projekte werden bei geringer Aktivität über 7 Tage pausiert. Dann ist die Bestenliste „nicht erreichbar", bis du im Supabase-Dashboard **Resume project** klickst (Daten bleiben erhalten). Regelmäßiges Spielen hält das Projekt aktiv.
+- **Schummeln:** Ein Spiel im Browser lässt sich nicht fälschungssicher machen. Die Datenbank-Regeln lassen nur plausible Werte zu (z. B. höchstens 20 000 Punkte pro geschafftem Level, Name 1–16 Zeichen), niemand kann Einträge ändern oder löschen. Unpassende Einträge löschst du selbst im Dashboard unter **Table Editor → scores**.
+- **Datenschutz:** Die Liste ist öffentlich. Spieler sollten Spitznamen statt echter Namen verwenden.
+
 ## Bosse
 Am Ende von Level **10, 20, 30, 40** wartet ein Mini-Boss, in **Level 50** der End-Boss. Betrittst du die Arena am Levelende, erscheint der Boss, hinter dir wird abgesperrt (kein Zurück) und oben erscheint seine **Lebensleiste**. Das Tor (bzw. in Level 50 Turm und Prinzessin) öffnet sich erst, wenn der Boss besiegt ist. Vor und in der Arena liegen rote Herzen.
 
@@ -82,6 +101,8 @@ dist/game.js          gebündelter Spielcode (erzeugt von tools/build.mjs)
 tools/build.mjs       Bundler (nur Node.js nötig)
 manifest.webmanifest  PWA-Metadaten      sw.js  Offline-Cache (bei Updates VERSION erhöhen)
 install.html          Spielen & Installieren: QR-Code für den PC, Anleitung für Android/iPhone
+leaderboard-config.js Zugangsdaten der Online-Bestenliste (direkt auf GitHub editierbar)
+leaderboard/          supabase.sql = Datenbank-Einrichtung der Bestenliste
 vendor/               Phaser 3.90 + QR-Code-Bibliothek (lokal, kein CDN nötig)
 icons/                App-Icons
 assets/               HIER kommen später deine Grafiken/Sounds hin
@@ -92,6 +113,7 @@ src/
   logic.js            Physik, Kampf, Gegner-KI, Fortschritt – ohne Phaser-Abhängigkeit
   boss.js             Boss-Kämpfe (Auslöser, Angriffsmuster, Projektile, Tod)
   install.js          Installations-Banner für Handy-Browser
+  leaderboard.js      Online-Bestenliste (Datenbank-Zugriff + Eintragen-Fenster)
   input.js / save.js  Eingabe (Tastatur+Touch) / Spielstand (localStorage)
   audio.js            Retro-Sounds per Web Audio
   textures.js         Platzhalter-Grafiken (prozedural gezeichnet)
