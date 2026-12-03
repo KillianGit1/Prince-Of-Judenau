@@ -14,6 +14,8 @@
 //               cab_<farbe>_<w>_<h>, rope, coin, heart
 //    Bosse:     boss<1-5>_walk_0..3, boss<1-5>_windup_0, _charge_0, _jump_0, _smash_0, _stun_0
 //               (1=Vinko, 2=Huso, 3=Petru, 4=Markus, 5=Arni; Ankerpunkt = Fußmitte)
+//    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
+//    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================

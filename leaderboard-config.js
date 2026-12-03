@@ -10,6 +10,6 @@
 //  Diese Datei kann direkt auf GitHub bearbeitet werden (Stift-Symbol) – kein Neubau nötig.
 // ============================================================================
 window.PJ_LEADERBOARD = {
-  url: 'https://skocjiwmkidhqzmpmats.supabase.co',
-  key: 'sb_publishable_fIlYZMv6cGKa6TkuTfeF-Q_DZrwgGSy'
+  url: '',
+  key: ''
 };

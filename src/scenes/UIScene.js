@@ -20,6 +20,9 @@ export class UIScene extends Phaser.Scene {
     this.tShield = this.txt('', 15, '#38bdf8');
     this.bossData = null;
     this.bossShown = 0;
+    this.chefUntil = 0;
+    this.chefGfx = this.add.graphics().setDepth(1);
+    this.tChef = this.txt('⚠ Da Chef kummt! ⚠', 34, '#fef08a', { stroke: '#7f1d1d', strokeThickness: 7 }).setOrigin(0.5, 0.5).setDepth(6).setVisible(false);
     this.tBossName = this.txt('', 13, '#fde68a', { stroke: '#1c1002', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(2).setVisible(false);
     this.tLevel = this.txt('', 13, '#fcd34d');
     this.tScore = this.txt('', 12, '#6ee7b7');
@@ -73,6 +76,10 @@ export class UIScene extends Phaser.Scene {
       this.tBossName.setText(`${d.name.toUpperCase()}${d.enraged ? '  🔥' : ''}`)
         .setColor(d.enraged ? '#fdba74' : '#fde68a');
       this.drawGfx();
+    });
+    ev.on('chef', (d) => {
+      if (d.on) { this.chefUntil = this.time.now + d.dur * 1000; this.tChef.setVisible(true); }
+      else { this.chefUntil = 0; this.tChef.setVisible(false); this.chefGfx.clear(); }
     });
     ev.on('victory', (score, run) => this.showVictory(score, run));
     ev.on('gameover', (score, level, run) => this.showGameOver(score, level, run));
@@ -250,10 +257,27 @@ export class UIScene extends Phaser.Scene {
 
   update(time, delta) {
     this.layout();      // reagiert auf Größen-/Orientierungswechsel
+    if (this.chefUntil) this.drawChefWarning(time);
     if (this.bossData) {                                    // Leiste gleitet weich auf den echten Wert
       this.bossShown += (this.bossData.hp - this.bossShown) * Math.min(1, (delta / 1000) * 6);
       this.drawGfx();
     }
+  }
+
+  /** Warnung "Da Chef kummt!": pulsierender Text, rote Umrandung und Pfeile am rechten Bildrand. */
+  drawChefWarning(time) {
+    const { cw, ch } = this.size();
+    const pulse = 0.5 + 0.5 * Math.sin(time / 90);
+    const g = this.chefGfx;
+    g.clear();
+    g.lineStyle(10, 0xdc2626, 0.3 + 0.45 * pulse);
+    g.strokeRect(5, 5, cw - 10, ch - 10);
+    g.fillStyle(0xfacc15, 0.55 + 0.45 * pulse);                       // Pfeile "◀◀" rechts: von hier kommt er
+    for (let i = 0; i < 3; i++) {
+      const x = cw - 18 - i * 22 - ((time / 60) % 22);
+      g.fillTriangle(x, ch * 0.62, x + 16, ch * 0.62 - 14, x + 16, ch * 0.62 + 14);
+    }
+    this.tChef.setPosition(cw / 2, ch * 0.27).setScale(1 + 0.07 * pulse).setColor(Math.floor(time / 140) % 2 ? '#fef08a' : '#fca5a5');
   }
 
   // ----------------------------------------------------------------- Toast

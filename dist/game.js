@@ -21,6 +21,8 @@ __m["src/assets.js"] = (function () {
 //               cab_<farbe>_<w>_<h>, rope, coin, heart
 //    Bosse:     boss<1-5>_walk_0..3, boss<1-5>_windup_0, _charge_0, _jump_0, _smash_0, _stun_0
 //               (1=Vinko, 2=Huso, 3=Petru, 4=Markus, 5=Arni; Ankerpunkt = Fußmitte)
+//    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
+//    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================
@@ -143,7 +145,19 @@ const BOSS_DEFS = {
   50: { tier: 5, name: 'Arni',   hp: 75, scale: 1.42, speed: 128, charge: 440, cd: 1.15, attacks: ['charge', 'slam', 'throw', 'summon'] }
 };
 
-return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS };
+// ---------------------------------------------------------------------------
+// EVENT "Da Chef kummt!": Ein grauer Tesla rast von rechts nach links über den Bildschirm.
+// CHEF_CHANCE = Wahrscheinlichkeit pro Level (0.05 = 5 %), gilt auch für Boss-Level/Bosskämpfe.
+// ---------------------------------------------------------------------------
+const CHEF_CHANCE = 0.05;
+const CHEF = {
+  warn: 2.4,        // Sekunden Vorwarnung
+  speed: 1250,      // Tempo in px/s (sehr schnell)
+  damage: 5,        // Schaden an Spieler (Herzen) und Monstern (HP)
+  w: 172, h: 52     // Größe der Trefferbox
+};
+
+return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS, CHEF_CHANCE, CHEF };
 })();
 
 // ===== src/textures.js =====
@@ -220,48 +234,181 @@ function makePlayerFrames(scene) {
 
 const ENEMY_FRAMES = 8;
 
+function drawRat(c, ph) {
+  c.translate(36, 22);
+  const w = 44, h = 28;
+  c.fillStyle = '#57534e';
+  c.beginPath(); c.ellipse(0, 2, w * 0.44, h * 0.42, 0, 0, TAU); c.fill();
+  c.beginPath(); c.arc(w * 0.34, -1, 8, 0, TAU); c.fill();
+  c.fillStyle = '#ef4444';
+  c.beginPath(); c.arc(w * 0.42, -3, 2.2, 0, TAU); c.fill();
+  c.strokeStyle = '#fb7185'; c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(-w * 0.42, 3);
+  quad(c, 0, 0, -w * 0.68, -5 + Math.sin(ph) * 5, -w * 0.78, 4);
+  c.stroke();
+}
+
+function drawMouse(c, ph) {
+  c.translate(28, 18);
+  const w = 28, h = 18;
+  c.fillStyle = '#9ca3af';
+  c.beginPath(); c.ellipse(0, 2, w * 0.42, h * 0.4, 0, 0, TAU); c.fill();
+  c.fillStyle = '#f9a8d4';
+  c.beginPath(); c.arc(w * 0.16, -6, 4.5, 0, TAU); c.fill();
+  c.strokeStyle = '#f472b6'; c.lineWidth = 1.8;
+  c.beginPath(); c.moveTo(-w * 0.38, 3); c.lineTo(-w * 0.72, -2 + Math.cos(ph) * 3); c.stroke();
+}
+
+function drawPigeon(c, ph) {
+  c.translate(32, 24);
+  const w = 34, h = 24;
+  const flap = Math.sin(ph) * 10;
+  c.fillStyle = '#64748b';
+  c.beginPath(); c.ellipse(0, 0, w * 0.42, h * 0.38, -0.1, 0, TAU); c.fill();
+  c.fillStyle = '#f59e0b';
+  c.beginPath(); c.moveTo(w * 0.42, -5); c.lineTo(w * 0.58, -3); c.lineTo(w * 0.42, -1); c.closePath(); c.fill();
+  c.fillStyle = '#94a3b8';
+  c.beginPath(); c.moveTo(-4, -2);
+  quad(c, 0, 0, 2, -14 + flap, 12, -2 + flap * 0.6);
+  c.closePath(); c.fill();
+}
+
+const ENEMY_DRAW = {
+  rat:    { draw: drawRat,    w: 72, h: 44, ox: 36, oy: 22, a: { hx: 15,  hy: -1, hr: 8,   bx: 0, by: 2, rx: 19.4, ry: 11.8 } },
+  mouse:  { draw: drawMouse,  w: 56, h: 36, ox: 28, oy: 18, a: { hx: 4.5, hy: -6, hr: 4.5, bx: 0, by: 2, rx: 11.8, ry: 7.2 } },
+  pigeon: { draw: drawPigeon, w: 64, h: 48, ox: 32, oy: 24, a: { hx: 11,  hy: -6, hr: 6,   bx: 0, by: 0, rx: 14.3, ry: 9.1 } }
+};
+
+// Rüstung (Stufe 1 = Eisen, 2 = Stahl mit Helmbusch, 3 = schwarz-golden mit Stacheln)
+function drawArmor(c, a, tier) {
+  const metal = ['#94a3b8', '#e2e8f0', '#fbbf24'][tier - 1];
+  const edge = ['#475569', '#64748b', '#78350f'][tier - 1];
+  const plate = tier === 3 ? '#1f2937' : metal;
+  const trim = tier === 3 ? '#fbbf24' : edge;
+  c.lineWidth = 1.5; c.lineJoin = 'round';
+
+  // Rückenpanzer (obere Körperhälfte) mit Rippen
+  c.fillStyle = plate; c.strokeStyle = trim;
+  c.beginPath(); c.ellipse(a.bx, a.by - 0.5, a.rx * 0.86, a.ry * 0.95, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  for (let k = -1; k <= 1; k++) {
+    c.beginPath(); c.moveTo(a.bx + k * a.rx * 0.4, a.by - a.ry * 0.9); c.lineTo(a.bx + k * a.rx * 0.4, a.by - 0.5); c.stroke();
+  }
+  if (tier >= 2) {                                   // Brustplatte mit Niete
+    c.fillStyle = tier === 3 ? '#fbbf24' : '#f1f5f9';
+    c.beginPath(); c.arc(a.bx + a.rx * 0.45, a.by - a.ry * 0.2, a.ry * 0.28, 0, TAU); c.fill();
+  }
+  if (tier === 3) {                                  // Rückenstacheln
+    c.fillStyle = '#fbbf24';
+    for (let k = -2; k <= 1; k++) {
+      const sx = a.bx + k * a.rx * 0.3, sy = a.by - a.ry * 0.9;
+      c.beginPath(); c.moveTo(sx - 2.5, sy); c.lineTo(sx, sy - 6); c.lineTo(sx + 2.5, sy); c.closePath(); c.fill();
+    }
+  }
+
+  // Helm
+  const hr = a.hr + 1.5;
+  c.fillStyle = metal; c.strokeStyle = edge;
+  c.beginPath(); c.arc(a.hx, a.hy - 0.5, hr, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = edge; c.fillRect(a.hx - hr, a.hy - 0.5, hr * 2, 1.6);
+  if (tier >= 2) {                                   // Helmbusch
+    c.fillStyle = tier === 3 ? '#dc2626' : '#ef4444';
+    c.beginPath(); c.moveTo(a.hx - 1.5, a.hy - hr); c.lineTo(a.hx + 1, a.hy - hr - 5); c.lineTo(a.hx + 3.5, a.hy - hr); c.closePath(); c.fill();
+  }
+  if (tier === 3) {                                  // kleine Hörner
+    c.fillStyle = '#f5f5f4';
+    c.beginPath(); c.moveTo(a.hx - hr + 1, a.hy - 2); c.lineTo(a.hx - hr - 3, a.hy - hr - 2); c.lineTo(a.hx - hr + 4, a.hy - 4); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(a.hx + hr - 1, a.hy - 2); c.lineTo(a.hx + hr + 3, a.hy - hr - 2); c.lineTo(a.hx + hr - 4, a.hy - 4); c.closePath(); c.fill();
+  }
+  c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1;     // Glanz
+  c.beginPath(); c.arc(a.hx, a.hy - 0.5, hr - 2, Math.PI * 1.15, Math.PI * 1.55); c.stroke();
+}
+
 function makeEnemyFrames(scene) {
   for (let i = 0; i < ENEMY_FRAMES; i++) {
     const ph = (i / ENEMY_FRAMES) * TAU;
+    for (const [type, d] of Object.entries(ENEMY_DRAW)) {
+      make(scene, `${type}_${i}`, d.w, d.h, (c) => d.draw(c, ph));
+      for (let tier = 1; tier <= 3; tier++) {          // gepanzerte Varianten: <typ>_a<stufe>_<frame>
+        make(scene, `${type}_a${tier}_${i}`, d.w, d.h, (c) => { d.draw(c, ph); drawArmor(c, d.a, tier); });
+      }
+    }
+  }
+}
 
-    make(scene, `rat_${i}`, 72, 44, (c) => {
-      c.translate(36, 22);
-      const w = 44, h = 28;
-      c.fillStyle = '#57534e';
-      c.beginPath(); c.ellipse(0, 2, w * 0.44, h * 0.42, 0, 0, TAU); c.fill();
-      c.beginPath(); c.arc(w * 0.34, -1, 8, 0, TAU); c.fill();
-      c.fillStyle = '#ef4444';
-      c.beginPath(); c.arc(w * 0.42, -3, 2.2, 0, TAU); c.fill();
-      c.strokeStyle = '#fb7185'; c.lineWidth = 2.5;
-      c.beginPath(); c.moveTo(-w * 0.42, 3);
-      quad(c, 0, 0, -w * 0.68, -5 + Math.sin(ph) * 5, -w * 0.78, 4);
-      c.stroke();
-    });
+// ------------------------------------------------------------ Tesla ("Da Chef kummt!")
+// Texturgröße 200x80, Blick nach links. Trefferbox (172x52) liegt bei x 14..186, y 18..70.
+const TESLA_TEX = { w: 200, h: 80, offX: 14, offY: 18 };
 
-    make(scene, `mouse_${i}`, 56, 36, (c) => {
-      c.translate(28, 18);
-      const w = 28, h = 18;
-      c.fillStyle = '#9ca3af';
-      c.beginPath(); c.ellipse(0, 2, w * 0.42, h * 0.4, 0, 0, TAU); c.fill();
-      c.fillStyle = '#f9a8d4';
-      c.beginPath(); c.arc(w * 0.16, -6, 4.5, 0, TAU); c.fill();
-      c.strokeStyle = '#f472b6'; c.lineWidth = 1.8;
-      c.beginPath(); c.moveTo(-w * 0.38, 3); c.lineTo(-w * 0.72, -2 + Math.cos(ph) * 3); c.stroke();
-    });
+function drawTesla(c) {
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // Schatten
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(100, 70, 86, 5, 0, 0, TAU); c.fill();
 
-    make(scene, `pigeon_${i}`, 64, 48, (c) => {
-      c.translate(32, 24);
-      const w = 34, h = 24;
-      const flap = Math.sin(ph) * 10;
-      c.fillStyle = '#64748b';
-      c.beginPath(); c.ellipse(0, 0, w * 0.42, h * 0.38, -0.1, 0, TAU); c.fill();
-      c.fillStyle = '#f59e0b';
-      c.beginPath(); c.moveTo(w * 0.42, -5); c.lineTo(w * 0.58, -3); c.lineTo(w * 0.42, -1); c.closePath(); c.fill();
-      c.fillStyle = '#94a3b8';
-      c.beginPath(); c.moveTo(-4, -2);
-      quad(c, 0, 0, 2, -14 + flap, 12, -2 + flap * 0.6);
-      c.closePath(); c.fill();
-    });
+  // Karosserie (schlanke Limousine, grau metallic)
+  const body = () => {
+    c.beginPath();
+    c.moveTo(16, 60); c.lineTo(14, 48);
+    c.quadraticCurveTo(16, 40, 34, 36);
+    c.lineTo(70, 30);
+    c.quadraticCurveTo(92, 16, 118, 15);
+    c.quadraticCurveTo(160, 16, 178, 40);
+    c.lineTo(186, 48); c.lineTo(185, 60);
+    c.closePath();
+  };
+  const g = c.createLinearGradient(0, 15, 0, 62);
+  g.addColorStop(0, '#e5e7eb'); g.addColorStop(0.45, '#9ca3af'); g.addColorStop(1, '#6b7280');
+  body(); c.fillStyle = g; c.fill(); c.strokeStyle = '#374151'; c.lineWidth = 2; c.stroke();
+
+  // Fensterband + Glasdach
+  c.beginPath();
+  c.moveTo(75, 31); c.quadraticCurveTo(94, 20, 118, 19); c.quadraticCurveTo(152, 20, 171, 38); c.lineTo(75, 38); c.closePath();
+  c.fillStyle = '#1e293b'; c.fill();
+  c.strokeStyle = 'rgba(148,163,184,0.55)'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(84, 28); c.lineTo(104, 22); c.stroke();
+  c.strokeStyle = '#9ca3af'; c.lineWidth = 2;                       // B-Säule
+  c.beginPath(); c.moveTo(130, 19.5); c.lineTo(133, 38); c.stroke();
+
+  // Türlinie, Griff, Schweller
+  c.strokeStyle = '#4b5563'; c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(133, 38); c.lineTo(134, 57); c.moveTo(78, 38); c.lineTo(76, 57); c.stroke();
+  c.fillStyle = '#d1d5db'; c.fillRect(110, 41, 10, 2.5); c.fillRect(150, 41, 10, 2.5);
+  c.fillStyle = '#4b5563'; c.fillRect(30, 56, 142, 4);
+
+  // Scheinwerfer (vorn links) und Rücklicht (hinten rechts)
+  const hl = c.createRadialGradient(20, 44, 1, 20, 44, 14);
+  hl.addColorStop(0, 'rgba(254,249,195,0.95)'); hl.addColorStop(1, 'rgba(254,249,195,0)');
+  c.fillStyle = hl; c.beginPath(); c.arc(20, 44, 14, 0, TAU); c.fill();
+  c.fillStyle = '#fef9c3'; c.beginPath(); c.moveTo(16, 42); c.lineTo(30, 40); c.lineTo(28, 45); c.lineTo(16, 47); c.closePath(); c.fill();
+  c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(179, 42); c.lineTo(186, 47); c.lineTo(185, 52); c.lineTo(178, 46); c.closePath(); c.fill();
+
+  // Fahrer: Mann mit kurzen braunen Haaren (im Seitenfenster, blickt nach links)
+  c.save();
+  c.beginPath(); c.rect(75, 22, 96, 16); c.clip();
+  c.fillStyle = '#1f2937';                                          // Anzug
+  c.beginPath(); c.moveTo(90, 40); c.quadraticCurveTo(92, 33, 100, 33); c.quadraticCurveTo(110, 33, 112, 40); c.closePath(); c.fill();
+  c.fillStyle = '#f8fafc';                                          // Hemdkragen
+  c.beginPath(); c.moveTo(97, 33); c.lineTo(101, 38); c.lineTo(105, 33); c.closePath(); c.fill();
+  c.fillStyle = '#5b3a29';                                          // Haare (kurz, braun)
+  c.beginPath(); c.arc(101, 25.5, 7.8, 0, TAU); c.fill();
+  c.fillStyle = '#f0c9a0';                                          // Gesicht
+  c.beginPath(); c.arc(99, 27.8, 6.3, 0, TAU); c.fill();
+  c.beginPath(); c.moveTo(93.2, 27.5); c.lineTo(90.8, 29.5); c.lineTo(93.5, 30.2); c.closePath(); c.fill();   // Nase
+  c.fillStyle = '#e0ae86'; c.beginPath(); c.arc(103.2, 28.4, 1.8, 0, TAU); c.fill();                             // Ohr
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(96.2, 26.6, 1.1, 0, TAU); c.fill();                              // Auge
+  c.strokeStyle = '#3b2415'; c.lineWidth = 1.3;                                                                  // böse Braue
+  c.beginPath(); c.moveTo(93.5, 24.2); c.lineTo(98.5, 25.6); c.stroke();
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.2;                                                                  // Mund
+  c.beginPath(); c.moveTo(94.5, 31.6); c.lineTo(98, 31.2); c.stroke();
+  c.restore();
+
+  // Räder
+  for (const wx of [50, 150]) {
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(wx, 58, 14.5, 0, TAU); c.fill();           // Radkasten
+    c.fillStyle = '#0b0f1a'; c.beginPath(); c.arc(wx, 58, 12, 0, TAU); c.fill();              // Reifen
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.arc(wx, 58, 7.5, 0, TAU); c.fill();              // Felge
+    c.strokeStyle = '#6b7280'; c.lineWidth = 1.5;
+    for (let k = 0; k < 5; k++) { const ang = (k / 5) * TAU; c.beginPath(); c.moveTo(wx, 58); c.lineTo(wx + Math.cos(ang) * 7, 58 + Math.sin(ang) * 7); c.stroke(); }
+    c.fillStyle = '#6b7280'; c.beginPath(); c.arc(wx, 58, 2.4, 0, TAU); c.fill();
   }
 }
 
@@ -584,9 +731,10 @@ function generateAllTextures(scene) {
   makeWorld(scene);
   makeObjects(scene);
   makeBossTextures(scene);
+  make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }
 
-return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, generateAllTextures };
+return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, generateAllTextures };
 })();
 
 // ===== src/scenes/BootScene.js =====
@@ -724,7 +872,7 @@ function summon(g) {
     lv.enemies.push({
       type: 'mouse', label: 'Maus', x, y: lv.groundY - 18, w: 28, h: 18,
       vx: side * 130, vy: 0, minX: A.x1 + 30, maxX: A.right, hp: 1, facing: side,
-      phase: Math.random() * 6, flash: 0, alive: true, speed: 130, knock: 0, minion: true
+      phase: Math.random() * 6, flash: 0, alive: true, speed: 130, knock: 0, minion: true, baseHp: 1, armorTier: 0
     });
     g.h.sparks(x + 14, lv.groundY - 12, '#fb923c', 8);
   }
@@ -790,7 +938,7 @@ function finishDeath(g) {
   g.fightLocked = false;
   lv.goal.locked = false;
   let tower = false;
-  for (const o of lv.obstacles) if (o.tower) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
+  for (const o of lv.obstacles) if (o.tower && !o.destroyed) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
   g.addScore(1000 * b.tier, bx, b.y - 20, true);
   g.h.sound.levelClear();
   g.shake = 0.5;
@@ -1306,7 +1454,14 @@ function buildLevel(levelNum) {
     boss = makeBoss(lv, arena, groundY);
   }
 
-  for (const en of enemies) { en.speed = Math.abs(en.vx); en.knock = 0; }
+  // Rüstung: Monster mit mehr HP als in der Ursprungsversion tragen sichtbar eine Rüstung.
+  // Ursprungs-HP: Ratte 2, Maus 1, Taube 1. Die Rüstung hält, solange hp > baseHp.
+  const armorTier = Math.min(3, Math.floor((lv - 1) / 16));      // 0 = keine, 1..3 = Eisen / Stahl / Gold-Schwarz
+  for (const en of enemies) {
+    en.speed = Math.abs(en.vx); en.knock = 0;
+    en.baseHp = en.type === 'rat' ? 2 : 1;
+    en.armorTier = armorTier;
+  }
 
   return {
     levelNum: lv,
@@ -1468,7 +1623,7 @@ return { loadSave, writeSave };
 __m["src/logic.js"] = (function () {
 // Spiellogik OHNE Phaser-Abhängigkeit: Physik, Kampf, Gegner-KI, Fortschritt.
 // Das Rendering (scenes/GameScene.js) liest nur den Zustand und setzt Sprites.
-const { MAX_LEVEL } = __m["src/config.js"];
+const { MAX_LEVEL, CHEF, CHEF_CHANCE } = __m["src/config.js"];
 const { buildLevel } = __m["src/levels.js"];
 const { getInput } = __m["src/input.js"];
 const { resolveX, resolveY } = __m["src/collide.js"];
@@ -1481,7 +1636,12 @@ class GameLogic {
    *                 levelLoaded(), victory(score) }
    */
   constructor(hooks) {
-    this.h = hooks;
+    this.h = Object.assign({
+      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {}
+    }, hooks);
+    this.chefChance = CHEF_CHANCE;           // 5 % pro Level (zum Testen überschreibbar)
+    this.chef = null;
+    this.tesla = null;
     const sv = loadSave();
     this.maxUnlocked = sv.maxUnlocked;
     this.score = 0;                          // Punkte zählen pro Run (Start bei 0)
@@ -1587,8 +1747,140 @@ class GameLogic {
     this.save();
     this.h.levelLoaded();
     this.h.hud();
+    this.setupChef();
+    const armorNote = { 17: 'Gegner tragen jetzt Rüstung!', 33: 'Die Rüstung wird stärker!', 49: 'Stärkste Rüstung – Vorsicht!' }[lv];
     if (lv === MAX_LEVEL) this.h.toast('LEVEL 50: Erklimme den Speicher-Turm und befreie die Prinzessin!', 5000);
-    else this.h.toast(`Level ${lv}/50 • Boden: ${this.level.grain.name}`);
+    else this.h.toast(`Level ${lv}/50 • ${armorNote || 'Boden: ' + this.level.grain.name}`, armorNote ? 4200 : 3600);
+  }
+
+  // ------------------------------------------------- Monster-Schaden & Rüstung
+  /** Schaden an einem Monster. Zuerst geht die Rüstung kaputt (solange hp > baseHp). true = besiegt. */
+  damageEnemy(e, n = 1) {
+    const armored = e.armorTier > 0 && e.hp > e.baseHp;
+    e.hp -= n;
+    e.flash = 0.16;
+    const sound = this.h.sound;
+    if (armored && e.hp > e.baseHp) {
+      sound.clang();                                     // Rüstung hält (metallisches Klirren)
+      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.4, '#e2e8f0', 7);
+    } else {
+      if (armored) { this.h.armorBreak(e); sound.armorBreak(); }   // Rüstung bricht ab
+      sound.hitEnemy(e.type);
+      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fde047', 9);
+    }
+    return e.hp <= 0;
+  }
+
+  // ------------------------------------------- Event "Da Chef kummt!" (Tesla)
+  /** Beim Levelstart auswürfeln (5 %). In Boss-Leveln: 50 % davor, 50 % mitten im Bosskampf. */
+  setupChef() {
+    this.tesla = null;
+    this.chef = null;
+    this.h.chef({ on: false });
+    if (Math.random() >= this.chefChance) return;
+    const lv = this.level;
+    const inFight = Boolean(lv.boss) && Math.random() < 0.5;
+    const playEnd = lv.arena ? lv.arena.triggerX : lv.worldW;
+    this.chef = inFight
+      ? { kind: 'fight', delay: 3 + Math.random() * 9, t: 0, state: 'armed' }
+      : { kind: 'pos', triggerX: playEnd * (0.3 + 0.5 * Math.random()), t: 0, state: 'armed' };
+  }
+
+  /** Warnung starten (auch von außen aufrufbar, z. B. zum Testen). */
+  startChefWarning() {
+    if (!this.chef) this.chef = { kind: 'pos', triggerX: 0, t: 0, state: 'armed' };
+    if (this.chef.state !== 'armed') return;
+    this.chef.state = 'warn';
+    this.chef.t = 0;
+    this.h.sound.warning();
+    this.h.chef({ on: true, dur: CHEF.warn });
+  }
+
+  spawnTesla() {
+    const v = this.h.view();
+    this.chef.state = 'drive';
+    this.tesla = { x: v.r + 80, y: this.level.groundY - CHEF.h, w: CHEF.w, h: CHEF.h, vx: -CHEF.speed, t: 0, hit: new Set() };
+    this.h.sound.honk();
+    this.h.chef({ on: false });
+  }
+
+  updateChef(dt) {
+    const c = this.chef, p = this.player, lv = this.level;
+    if (!c) return;
+    if (c.state === 'armed') {
+      if (c.kind === 'pos') {
+        if (p.x > c.triggerX) this.startChefWarning();
+      } else if (lv.boss && this.fightLocked && ['walk', 'windup', 'charge', 'jump', 'recover', 'stun'].includes(lv.boss.state)) {
+        c.t += dt;                                        // Zeit seit Kampfbeginn
+        if (c.t >= c.delay) this.startChefWarning();
+      }
+    } else if (c.state === 'warn') {
+      c.t += dt;
+      if (c.t >= CHEF.warn) this.spawnTesla();
+    }
+    if (this.tesla) this.updateTesla(dt);
+  }
+
+  updateTesla(dt) {
+    const t = this.tesla, lv = this.level, p = this.player;
+    const oldX = t.x;
+    t.x += t.vx * dt;
+    t.t += dt;
+    // überstrichener Bereich dieses Schritts (bei hohem Tempo kein Durchtunneln)
+    const sw = { x: Math.min(oldX, t.x), y: t.y, w: Math.abs(t.x - oldX) + t.w, h: t.h };
+    const hits = (r, inset = 0, insetY = inset) =>
+      sw.x < r.x + r.w - inset && sw.x + sw.w > r.x + inset && sw.y < r.y + r.h - insetY && sw.y + sw.h > r.y + insetY;
+
+    const v = this.h.view();
+    if (t.x < v.r && t.x + t.w > v.l) this.shake = Math.max(this.shake, 0.12);
+
+    // Strukturen im Weg werden zerstört
+    for (const o of lv.obstacles) {
+      if (o.disabled || o.destroyed || !hits(o)) continue;
+      o.destroyed = true;
+      o.disabled = true;
+      this.h.sound.crash();
+      this.h.structureDestroyed(o);
+    }
+
+    // Monster: je 5 Schaden (einmal pro Fahrt)
+    for (const e of lv.enemies) {
+      if (!e.alive || t.hit.has(e) || !hits(e)) continue;
+      t.hit.add(e);
+      if (this.damageEnemy(e, CHEF.damage)) {
+        e.alive = false;
+        this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
+      } else {
+        e.vx = -260; e.knock = 0.3;
+      }
+    }
+    const b = lv.boss;
+    if (b && !t.hit.has(b) && !['dormant', 'intro', 'dying', 'dead'].includes(b.state) && hits(b)) {
+      t.hit.add(b);
+      hitBoss(this, CHEF.damage);
+    }
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {     // Boss-Geschosse werden überfahren
+      if (hits(this.projectiles[i])) { this.h.sparks(this.projectiles[i].x, this.projectiles[i].y, '#e2e8f0', 6); this.projectiles.splice(i, 1); }
+    }
+
+    // Spieler: 5 Herzen Schaden – außer man springt über den Wagen
+    if (!t.hit.has(p) && p.invuln <= 0 && hits(p, 4, 9)) {      // 9 px Sprung-Toleranz über dem Dach
+      t.hit.add(p);
+      let dead = false;
+      for (let i = 0; i < CHEF.damage && !dead; i++) dead = this.loseHeart();   // zuerst blaue, dann rote Herzen
+      p.invuln = 1.5; p.vx = -260; p.vy = -320; p.onGround = false;
+      this.shake = 0.6;
+      this.h.sound.hurt();
+      this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
+      this.h.hud();
+      if (dead) this.triggerGameOver();
+    }
+
+    // links aus dem Bild gefahren -> verschwindet
+    if (t.x + t.w < v.l - 80 || t.t > 6) {
+      this.tesla = null;
+      this.chef.state = 'done';
+    }
   }
 
   // ---------------------------------------------------------------- Kampf
@@ -1611,15 +1903,12 @@ class GameLogic {
       if (!e.alive) continue;
       const hit = hx < e.x + e.w && hx + reachW > e.x && hy < e.y + e.h && hy + reachH > e.y;
       if (!hit) continue;
-      e.hp -= 1;
-      e.flash = 0.16;
+      const slain = this.damageEnemy(e, 1);
       e.vx = p.facing * 185;
       e.knock = 0.15;
       if (e.type === 'pigeon') e.vy = -115;
       this.hitStop = 0.032;
-      this.h.sound.hitEnemy(e.type);
-      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fde047', 9);
-      if (e.hp <= 0) {
+      if (slain) {
         e.alive = false;
         this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
         this.save();
@@ -1879,12 +2168,9 @@ class GameLogic {
       if (overlap) {
         const stomp = p.vy > 40 && p.y + p.h - p.vy * dt <= e.y + 12;
         if (stomp) {
-          e.hp -= 1;
-          e.flash = 0.16;
+          const slain = this.damageEnemy(e, 1);
           p.vy = -335;
-          sound.hitEnemy(e.type);
-          this.h.sparks(e.x + e.w * 0.5, e.y, '#fde047', 8);
-          if (e.hp <= 0) {
+          if (slain) {
             e.alive = false;
             this.addScore(e.minion ? 0 : 200, e.x + e.w * 0.5, e.y - 6);
             this.save();
@@ -1899,6 +2185,7 @@ class GameLogic {
     // Boss & Projektile
     if (lv.boss) updateBoss(this, dt, nowSec);
     updateProjectiles(this, dt);
+    this.updateChef(dt);
 
     // Ziel / Prinzessin (bei Boss-Leveln erst nach dem Sieg offen)
     const g = lv.goal;
@@ -2091,6 +2378,31 @@ class SoundEngine {
     this.tone(120, 50, 0.55, 'sawtooth', 0.09);
     this.noise(0.4, 0.06, 450);
   }
+
+  warning() {
+    [880, 660, 880, 660, 880].forEach((f, i) => this.tone(f, f, 0.16, 'square', 0.07, i * 0.2));
+  }
+
+  honk() {
+    this.tone(392, 392, 0.4, 'sawtooth', 0.07);
+    this.tone(494, 494, 0.4, 'sawtooth', 0.06);
+    this.noise(0.6, 0.05, 700);
+  }
+
+  crash() {
+    this.noise(0.2, 0.08, 400);
+    this.tone(140, 60, 0.16, 'square', 0.05);
+  }
+
+  clang() {
+    this.tone(1500, 1100, 0.07, 'triangle', 0.08);
+    this.noise(0.04, 0.05, 4200);
+  }
+
+  armorBreak() {
+    this.tone(900, 300, 0.18, 'triangle', 0.08);
+    this.noise(0.12, 0.07, 2500);
+  }
 }
 
 return { SoundEngine };
@@ -2102,7 +2414,7 @@ const { STAGE_H, GRAINS, hex } = __m["src/config.js"];
 const { GameLogic } = __m["src/logic.js"];
 const { SoundEngine } = __m["src/audio.js"];
 const { bindKeyboard } = __m["src/input.js"];
-const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
+const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
 
 const TAU = Math.PI * 2;
 
@@ -2134,6 +2446,10 @@ class GameScene extends Phaser.Scene {
       levelLoaded: () => this.buildWorld(),
       points: (x, y, n, big) => this.pointsPopup(x, y, n, big),
       boss: (d) => this.game.events.emit('boss', d),
+      view: () => ({ l: this.camX, r: this.camX + (this.viewW || 1100) }),
+      chef: (d) => this.game.events.emit('chef', d),
+      structureDestroyed: (o) => this.destroyStructure(o),
+      armorBreak: (e) => this.armorBreakFx(e),
       victory: (score, run) => this.game.events.emit('victory', score, run),
       gameOver: (score, level, run) => this.game.events.emit('gameover', score, level, run)
     };
@@ -2196,6 +2512,7 @@ class GameScene extends Phaser.Scene {
     for (const sp of this.projSprites.values()) sp.destroy();
     this.projSprites.clear();
     this.barrier = null;
+    if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -2250,6 +2567,30 @@ class GameScene extends Phaser.Scene {
     }
 
     this.camX = 0;
+  }
+
+  // ------------------------------------------- Zerstörung & Rüstungsbruch
+  destroyStructure(o) {
+    if (o.sprite) o.sprite.setVisible(false);
+    if (o.rope) o.rope.setVisible(false);
+    const cols = o.kind === 'pallet' ? ['#d99b52', '#8f5824', '#5c3712']
+      : o.kind === 'bigbag' ? [o.color || '#f8fafc', '#f59e0b', '#94a3b8']
+      : o.part === 'cab' ? [o.cabColor || '#dc2626', '#bae6fd', '#0f172a']
+      : ['#e2e8f0', '#94a3b8', '#475569'];
+    const n = Math.min(26, 10 + Math.floor((o.w * o.h) / 350));
+    for (let i = 0; i < n; i++) {
+      this.spawnPart(o.x + Math.random() * o.w, o.y + Math.random() * o.h,
+        -250 - Math.random() * 700, -150 - Math.random() * 380, 2.5 + Math.random() * 4,
+        hex(cols[i % cols.length]), 0.7 + Math.random() * 0.5, 900);
+    }
+  }
+
+  armorBreakFx(e) {
+    const cols = ['#e2e8f0', '#94a3b8', '#fbbf24'];
+    for (let i = 0; i < 9; i++) {
+      this.spawnPart(e.x + e.w * 0.5, e.y + e.h * 0.4, (Math.random() - 0.5) * 320, -120 - Math.random() * 200,
+        2 + Math.random() * 2.5, hex(cols[i % 3]), 0.55, 700);
+    }
   }
 
   // ---------------------------------------------------------- Punkte-Popup
@@ -2377,6 +2718,19 @@ class GameScene extends Phaser.Scene {
     }
     if (this.barrier) this.barrier.setVisible(L.fightLocked);
 
+    // Tesla ("Da Chef kummt!")
+    const T = L.tesla;
+    if (T) {
+      if (!this.teslaSprite) this.teslaSprite = this.add.image(0, 0, 'tesla').setOrigin(0, 0).setDepth(30);
+      this.teslaSprite.setPosition(T.x - TESLA_TEX.offX, T.y - TESLA_TEX.offY);
+      for (let i = 0; i < 2; i++) {                                     // Staub & Funken hinter dem Wagen
+        this.spawnPart(T.x + T.w + 4, lv.groundY - 4 - Math.random() * 14, 200 + Math.random() * 380, -30 - Math.random() * 110,
+          2 + Math.random() * 3, Math.random() < 0.3 ? 0xfde047 : hex(lv.grain.kernel), 0.45, 260);
+      }
+    } else if (this.teslaSprite) {
+      this.teslaSprite.destroy(); this.teslaSprite = null;
+    }
+
     // Projektile (Säcke & Schockwellen)
     for (const q of L.projectiles) {
       let sp = this.projSprites.get(q);
@@ -2403,7 +2757,8 @@ class GameScene extends Phaser.Scene {
       if (!e.alive) { s.setVisible(false); continue; }
       const mult = e.type === 'pigeon' ? 1.8 : e.type === 'mouse' ? 1.4 : 1;
       const idx = Math.floor((((e.phase * mult) % TAU + TAU) % TAU) / TAU * ENEMY_FRAMES) % ENEMY_FRAMES;
-      const key2 = `${e.type}_${idx}`;
+      const armored = e.armorTier > 0 && e.hp > e.baseHp;          // Rüstung sichtbar, solange hp > Ursprungs-HP
+      const key2 = armored ? `${e.type}_a${e.armorTier}_${idx}` : `${e.type}_${idx}`;
       if (s.texture.key !== key2) s.setTexture(key2);
       s.setPosition(e.x + e.w * 0.5, e.y + e.h * 0.5);
       s.setFlipX(e.facing === -1);
@@ -2416,6 +2771,7 @@ class GameScene extends Phaser.Scene {
     const W = this.scale.width, H = this.scale.height;
     const zoom = H / STAGE_H;
     const viewW = W / zoom;
+    this.viewW = viewW;
     const L = this.logic, lv = L.level, p = L.player;
     if (!lv) return;
 
@@ -2755,6 +3111,9 @@ class UIScene extends Phaser.Scene {
     this.tShield = this.txt('', 15, '#38bdf8');
     this.bossData = null;
     this.bossShown = 0;
+    this.chefUntil = 0;
+    this.chefGfx = this.add.graphics().setDepth(1);
+    this.tChef = this.txt('⚠ Da Chef kummt! ⚠', 34, '#fef08a', { stroke: '#7f1d1d', strokeThickness: 7 }).setOrigin(0.5, 0.5).setDepth(6).setVisible(false);
     this.tBossName = this.txt('', 13, '#fde68a', { stroke: '#1c1002', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(2).setVisible(false);
     this.tLevel = this.txt('', 13, '#fcd34d');
     this.tScore = this.txt('', 12, '#6ee7b7');
@@ -2808,6 +3167,10 @@ class UIScene extends Phaser.Scene {
       this.tBossName.setText(`${d.name.toUpperCase()}${d.enraged ? '  🔥' : ''}`)
         .setColor(d.enraged ? '#fdba74' : '#fde68a');
       this.drawGfx();
+    });
+    ev.on('chef', (d) => {
+      if (d.on) { this.chefUntil = this.time.now + d.dur * 1000; this.tChef.setVisible(true); }
+      else { this.chefUntil = 0; this.tChef.setVisible(false); this.chefGfx.clear(); }
     });
     ev.on('victory', (score, run) => this.showVictory(score, run));
     ev.on('gameover', (score, level, run) => this.showGameOver(score, level, run));
@@ -2985,10 +3348,27 @@ class UIScene extends Phaser.Scene {
 
   update(time, delta) {
     this.layout();      // reagiert auf Größen-/Orientierungswechsel
+    if (this.chefUntil) this.drawChefWarning(time);
     if (this.bossData) {                                    // Leiste gleitet weich auf den echten Wert
       this.bossShown += (this.bossData.hp - this.bossShown) * Math.min(1, (delta / 1000) * 6);
       this.drawGfx();
     }
+  }
+
+  /** Warnung "Da Chef kummt!": pulsierender Text, rote Umrandung und Pfeile am rechten Bildrand. */
+  drawChefWarning(time) {
+    const { cw, ch } = this.size();
+    const pulse = 0.5 + 0.5 * Math.sin(time / 90);
+    const g = this.chefGfx;
+    g.clear();
+    g.lineStyle(10, 0xdc2626, 0.3 + 0.45 * pulse);
+    g.strokeRect(5, 5, cw - 10, ch - 10);
+    g.fillStyle(0xfacc15, 0.55 + 0.45 * pulse);                       // Pfeile "◀◀" rechts: von hier kommt er
+    for (let i = 0; i < 3; i++) {
+      const x = cw - 18 - i * 22 - ((time / 60) % 22);
+      g.fillTriangle(x, ch * 0.62, x + 16, ch * 0.62 - 14, x + 16, ch * 0.62 + 14);
+    }
+    this.tChef.setPosition(cw / 2, ch * 0.27).setScale(1 + 0.07 * pulse).setColor(Math.floor(time / 140) % 2 ? '#fef08a' : '#fca5a5');
   }
 
   // ----------------------------------------------------------------- Toast

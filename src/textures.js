@@ -70,48 +70,181 @@ function makePlayerFrames(scene) {
 
 export const ENEMY_FRAMES = 8;
 
+function drawRat(c, ph) {
+  c.translate(36, 22);
+  const w = 44, h = 28;
+  c.fillStyle = '#57534e';
+  c.beginPath(); c.ellipse(0, 2, w * 0.44, h * 0.42, 0, 0, TAU); c.fill();
+  c.beginPath(); c.arc(w * 0.34, -1, 8, 0, TAU); c.fill();
+  c.fillStyle = '#ef4444';
+  c.beginPath(); c.arc(w * 0.42, -3, 2.2, 0, TAU); c.fill();
+  c.strokeStyle = '#fb7185'; c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(-w * 0.42, 3);
+  quad(c, 0, 0, -w * 0.68, -5 + Math.sin(ph) * 5, -w * 0.78, 4);
+  c.stroke();
+}
+
+function drawMouse(c, ph) {
+  c.translate(28, 18);
+  const w = 28, h = 18;
+  c.fillStyle = '#9ca3af';
+  c.beginPath(); c.ellipse(0, 2, w * 0.42, h * 0.4, 0, 0, TAU); c.fill();
+  c.fillStyle = '#f9a8d4';
+  c.beginPath(); c.arc(w * 0.16, -6, 4.5, 0, TAU); c.fill();
+  c.strokeStyle = '#f472b6'; c.lineWidth = 1.8;
+  c.beginPath(); c.moveTo(-w * 0.38, 3); c.lineTo(-w * 0.72, -2 + Math.cos(ph) * 3); c.stroke();
+}
+
+function drawPigeon(c, ph) {
+  c.translate(32, 24);
+  const w = 34, h = 24;
+  const flap = Math.sin(ph) * 10;
+  c.fillStyle = '#64748b';
+  c.beginPath(); c.ellipse(0, 0, w * 0.42, h * 0.38, -0.1, 0, TAU); c.fill();
+  c.fillStyle = '#f59e0b';
+  c.beginPath(); c.moveTo(w * 0.42, -5); c.lineTo(w * 0.58, -3); c.lineTo(w * 0.42, -1); c.closePath(); c.fill();
+  c.fillStyle = '#94a3b8';
+  c.beginPath(); c.moveTo(-4, -2);
+  quad(c, 0, 0, 2, -14 + flap, 12, -2 + flap * 0.6);
+  c.closePath(); c.fill();
+}
+
+const ENEMY_DRAW = {
+  rat:    { draw: drawRat,    w: 72, h: 44, ox: 36, oy: 22, a: { hx: 15,  hy: -1, hr: 8,   bx: 0, by: 2, rx: 19.4, ry: 11.8 } },
+  mouse:  { draw: drawMouse,  w: 56, h: 36, ox: 28, oy: 18, a: { hx: 4.5, hy: -6, hr: 4.5, bx: 0, by: 2, rx: 11.8, ry: 7.2 } },
+  pigeon: { draw: drawPigeon, w: 64, h: 48, ox: 32, oy: 24, a: { hx: 11,  hy: -6, hr: 6,   bx: 0, by: 0, rx: 14.3, ry: 9.1 } }
+};
+
+// Rüstung (Stufe 1 = Eisen, 2 = Stahl mit Helmbusch, 3 = schwarz-golden mit Stacheln)
+function drawArmor(c, a, tier) {
+  const metal = ['#94a3b8', '#e2e8f0', '#fbbf24'][tier - 1];
+  const edge = ['#475569', '#64748b', '#78350f'][tier - 1];
+  const plate = tier === 3 ? '#1f2937' : metal;
+  const trim = tier === 3 ? '#fbbf24' : edge;
+  c.lineWidth = 1.5; c.lineJoin = 'round';
+
+  // Rückenpanzer (obere Körperhälfte) mit Rippen
+  c.fillStyle = plate; c.strokeStyle = trim;
+  c.beginPath(); c.ellipse(a.bx, a.by - 0.5, a.rx * 0.86, a.ry * 0.95, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  for (let k = -1; k <= 1; k++) {
+    c.beginPath(); c.moveTo(a.bx + k * a.rx * 0.4, a.by - a.ry * 0.9); c.lineTo(a.bx + k * a.rx * 0.4, a.by - 0.5); c.stroke();
+  }
+  if (tier >= 2) {                                   // Brustplatte mit Niete
+    c.fillStyle = tier === 3 ? '#fbbf24' : '#f1f5f9';
+    c.beginPath(); c.arc(a.bx + a.rx * 0.45, a.by - a.ry * 0.2, a.ry * 0.28, 0, TAU); c.fill();
+  }
+  if (tier === 3) {                                  // Rückenstacheln
+    c.fillStyle = '#fbbf24';
+    for (let k = -2; k <= 1; k++) {
+      const sx = a.bx + k * a.rx * 0.3, sy = a.by - a.ry * 0.9;
+      c.beginPath(); c.moveTo(sx - 2.5, sy); c.lineTo(sx, sy - 6); c.lineTo(sx + 2.5, sy); c.closePath(); c.fill();
+    }
+  }
+
+  // Helm
+  const hr = a.hr + 1.5;
+  c.fillStyle = metal; c.strokeStyle = edge;
+  c.beginPath(); c.arc(a.hx, a.hy - 0.5, hr, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = edge; c.fillRect(a.hx - hr, a.hy - 0.5, hr * 2, 1.6);
+  if (tier >= 2) {                                   // Helmbusch
+    c.fillStyle = tier === 3 ? '#dc2626' : '#ef4444';
+    c.beginPath(); c.moveTo(a.hx - 1.5, a.hy - hr); c.lineTo(a.hx + 1, a.hy - hr - 5); c.lineTo(a.hx + 3.5, a.hy - hr); c.closePath(); c.fill();
+  }
+  if (tier === 3) {                                  // kleine Hörner
+    c.fillStyle = '#f5f5f4';
+    c.beginPath(); c.moveTo(a.hx - hr + 1, a.hy - 2); c.lineTo(a.hx - hr - 3, a.hy - hr - 2); c.lineTo(a.hx - hr + 4, a.hy - 4); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(a.hx + hr - 1, a.hy - 2); c.lineTo(a.hx + hr + 3, a.hy - hr - 2); c.lineTo(a.hx + hr - 4, a.hy - 4); c.closePath(); c.fill();
+  }
+  c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1;     // Glanz
+  c.beginPath(); c.arc(a.hx, a.hy - 0.5, hr - 2, Math.PI * 1.15, Math.PI * 1.55); c.stroke();
+}
+
 function makeEnemyFrames(scene) {
   for (let i = 0; i < ENEMY_FRAMES; i++) {
     const ph = (i / ENEMY_FRAMES) * TAU;
+    for (const [type, d] of Object.entries(ENEMY_DRAW)) {
+      make(scene, `${type}_${i}`, d.w, d.h, (c) => d.draw(c, ph));
+      for (let tier = 1; tier <= 3; tier++) {          // gepanzerte Varianten: <typ>_a<stufe>_<frame>
+        make(scene, `${type}_a${tier}_${i}`, d.w, d.h, (c) => { d.draw(c, ph); drawArmor(c, d.a, tier); });
+      }
+    }
+  }
+}
 
-    make(scene, `rat_${i}`, 72, 44, (c) => {
-      c.translate(36, 22);
-      const w = 44, h = 28;
-      c.fillStyle = '#57534e';
-      c.beginPath(); c.ellipse(0, 2, w * 0.44, h * 0.42, 0, 0, TAU); c.fill();
-      c.beginPath(); c.arc(w * 0.34, -1, 8, 0, TAU); c.fill();
-      c.fillStyle = '#ef4444';
-      c.beginPath(); c.arc(w * 0.42, -3, 2.2, 0, TAU); c.fill();
-      c.strokeStyle = '#fb7185'; c.lineWidth = 2.5;
-      c.beginPath(); c.moveTo(-w * 0.42, 3);
-      quad(c, 0, 0, -w * 0.68, -5 + Math.sin(ph) * 5, -w * 0.78, 4);
-      c.stroke();
-    });
+// ------------------------------------------------------------ Tesla ("Da Chef kummt!")
+// Texturgröße 200x80, Blick nach links. Trefferbox (172x52) liegt bei x 14..186, y 18..70.
+export const TESLA_TEX = { w: 200, h: 80, offX: 14, offY: 18 };
 
-    make(scene, `mouse_${i}`, 56, 36, (c) => {
-      c.translate(28, 18);
-      const w = 28, h = 18;
-      c.fillStyle = '#9ca3af';
-      c.beginPath(); c.ellipse(0, 2, w * 0.42, h * 0.4, 0, 0, TAU); c.fill();
-      c.fillStyle = '#f9a8d4';
-      c.beginPath(); c.arc(w * 0.16, -6, 4.5, 0, TAU); c.fill();
-      c.strokeStyle = '#f472b6'; c.lineWidth = 1.8;
-      c.beginPath(); c.moveTo(-w * 0.38, 3); c.lineTo(-w * 0.72, -2 + Math.cos(ph) * 3); c.stroke();
-    });
+function drawTesla(c) {
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // Schatten
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(100, 70, 86, 5, 0, 0, TAU); c.fill();
 
-    make(scene, `pigeon_${i}`, 64, 48, (c) => {
-      c.translate(32, 24);
-      const w = 34, h = 24;
-      const flap = Math.sin(ph) * 10;
-      c.fillStyle = '#64748b';
-      c.beginPath(); c.ellipse(0, 0, w * 0.42, h * 0.38, -0.1, 0, TAU); c.fill();
-      c.fillStyle = '#f59e0b';
-      c.beginPath(); c.moveTo(w * 0.42, -5); c.lineTo(w * 0.58, -3); c.lineTo(w * 0.42, -1); c.closePath(); c.fill();
-      c.fillStyle = '#94a3b8';
-      c.beginPath(); c.moveTo(-4, -2);
-      quad(c, 0, 0, 2, -14 + flap, 12, -2 + flap * 0.6);
-      c.closePath(); c.fill();
-    });
+  // Karosserie (schlanke Limousine, grau metallic)
+  const body = () => {
+    c.beginPath();
+    c.moveTo(16, 60); c.lineTo(14, 48);
+    c.quadraticCurveTo(16, 40, 34, 36);
+    c.lineTo(70, 30);
+    c.quadraticCurveTo(92, 16, 118, 15);
+    c.quadraticCurveTo(160, 16, 178, 40);
+    c.lineTo(186, 48); c.lineTo(185, 60);
+    c.closePath();
+  };
+  const g = c.createLinearGradient(0, 15, 0, 62);
+  g.addColorStop(0, '#e5e7eb'); g.addColorStop(0.45, '#9ca3af'); g.addColorStop(1, '#6b7280');
+  body(); c.fillStyle = g; c.fill(); c.strokeStyle = '#374151'; c.lineWidth = 2; c.stroke();
+
+  // Fensterband + Glasdach
+  c.beginPath();
+  c.moveTo(75, 31); c.quadraticCurveTo(94, 20, 118, 19); c.quadraticCurveTo(152, 20, 171, 38); c.lineTo(75, 38); c.closePath();
+  c.fillStyle = '#1e293b'; c.fill();
+  c.strokeStyle = 'rgba(148,163,184,0.55)'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(84, 28); c.lineTo(104, 22); c.stroke();
+  c.strokeStyle = '#9ca3af'; c.lineWidth = 2;                       // B-Säule
+  c.beginPath(); c.moveTo(130, 19.5); c.lineTo(133, 38); c.stroke();
+
+  // Türlinie, Griff, Schweller
+  c.strokeStyle = '#4b5563'; c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(133, 38); c.lineTo(134, 57); c.moveTo(78, 38); c.lineTo(76, 57); c.stroke();
+  c.fillStyle = '#d1d5db'; c.fillRect(110, 41, 10, 2.5); c.fillRect(150, 41, 10, 2.5);
+  c.fillStyle = '#4b5563'; c.fillRect(30, 56, 142, 4);
+
+  // Scheinwerfer (vorn links) und Rücklicht (hinten rechts)
+  const hl = c.createRadialGradient(20, 44, 1, 20, 44, 14);
+  hl.addColorStop(0, 'rgba(254,249,195,0.95)'); hl.addColorStop(1, 'rgba(254,249,195,0)');
+  c.fillStyle = hl; c.beginPath(); c.arc(20, 44, 14, 0, TAU); c.fill();
+  c.fillStyle = '#fef9c3'; c.beginPath(); c.moveTo(16, 42); c.lineTo(30, 40); c.lineTo(28, 45); c.lineTo(16, 47); c.closePath(); c.fill();
+  c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(179, 42); c.lineTo(186, 47); c.lineTo(185, 52); c.lineTo(178, 46); c.closePath(); c.fill();
+
+  // Fahrer: Mann mit kurzen braunen Haaren (im Seitenfenster, blickt nach links)
+  c.save();
+  c.beginPath(); c.rect(75, 22, 96, 16); c.clip();
+  c.fillStyle = '#1f2937';                                          // Anzug
+  c.beginPath(); c.moveTo(90, 40); c.quadraticCurveTo(92, 33, 100, 33); c.quadraticCurveTo(110, 33, 112, 40); c.closePath(); c.fill();
+  c.fillStyle = '#f8fafc';                                          // Hemdkragen
+  c.beginPath(); c.moveTo(97, 33); c.lineTo(101, 38); c.lineTo(105, 33); c.closePath(); c.fill();
+  c.fillStyle = '#5b3a29';                                          // Haare (kurz, braun)
+  c.beginPath(); c.arc(101, 25.5, 7.8, 0, TAU); c.fill();
+  c.fillStyle = '#f0c9a0';                                          // Gesicht
+  c.beginPath(); c.arc(99, 27.8, 6.3, 0, TAU); c.fill();
+  c.beginPath(); c.moveTo(93.2, 27.5); c.lineTo(90.8, 29.5); c.lineTo(93.5, 30.2); c.closePath(); c.fill();   // Nase
+  c.fillStyle = '#e0ae86'; c.beginPath(); c.arc(103.2, 28.4, 1.8, 0, TAU); c.fill();                             // Ohr
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(96.2, 26.6, 1.1, 0, TAU); c.fill();                              // Auge
+  c.strokeStyle = '#3b2415'; c.lineWidth = 1.3;                                                                  // böse Braue
+  c.beginPath(); c.moveTo(93.5, 24.2); c.lineTo(98.5, 25.6); c.stroke();
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.2;                                                                  // Mund
+  c.beginPath(); c.moveTo(94.5, 31.6); c.lineTo(98, 31.2); c.stroke();
+  c.restore();
+
+  // Räder
+  for (const wx of [50, 150]) {
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(wx, 58, 14.5, 0, TAU); c.fill();           // Radkasten
+    c.fillStyle = '#0b0f1a'; c.beginPath(); c.arc(wx, 58, 12, 0, TAU); c.fill();              // Reifen
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.arc(wx, 58, 7.5, 0, TAU); c.fill();              // Felge
+    c.strokeStyle = '#6b7280'; c.lineWidth = 1.5;
+    for (let k = 0; k < 5; k++) { const ang = (k / 5) * TAU; c.beginPath(); c.moveTo(wx, 58); c.lineTo(wx + Math.cos(ang) * 7, 58 + Math.sin(ang) * 7); c.stroke(); }
+    c.fillStyle = '#6b7280'; c.beginPath(); c.arc(wx, 58, 2.4, 0, TAU); c.fill();
   }
 }
 
@@ -434,4 +567,5 @@ export function generateAllTextures(scene) {
   makeWorld(scene);
   makeObjects(scene);
   makeBossTextures(scene);
+  make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }

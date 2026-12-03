@@ -1,5 +1,5 @@
 // Offline-Cache. Bei neuen Spielversionen VERSION erhöhen.
-const VERSION = 'pj-v9';
+const VERSION = 'pj-v10';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './install.html', './leaderboard-config.js',
   './vendor/phaser.min.js',

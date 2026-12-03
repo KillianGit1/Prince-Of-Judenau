@@ -106,3 +106,15 @@ export const BOSS_DEFS = {
   40: { tier: 4, name: 'Markus', hp: 52, scale: 1.26, speed: 112, charge: 400, cd: 1.4,  attacks: ['charge', 'slam', 'throw', 'summon'] },
   50: { tier: 5, name: 'Arni',   hp: 75, scale: 1.42, speed: 128, charge: 440, cd: 1.15, attacks: ['charge', 'slam', 'throw', 'summon'] }
 };
+
+// ---------------------------------------------------------------------------
+// EVENT "Da Chef kummt!": Ein grauer Tesla rast von rechts nach links über den Bildschirm.
+// CHEF_CHANCE = Wahrscheinlichkeit pro Level (0.05 = 5 %), gilt auch für Boss-Level/Bosskämpfe.
+// ---------------------------------------------------------------------------
+export const CHEF_CHANCE = 0.05;
+export const CHEF = {
+  warn: 2.4,        // Sekunden Vorwarnung
+  speed: 1250,      // Tempo in px/s (sehr schnell)
+  damage: 5,        // Schaden an Spieler (Herzen) und Monstern (HP)
+  w: 172, h: 52     // Größe der Trefferbox
+};

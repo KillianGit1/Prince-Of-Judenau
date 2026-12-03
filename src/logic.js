@@ -1,6 +1,6 @@
 // Spiellogik OHNE Phaser-Abhängigkeit: Physik, Kampf, Gegner-KI, Fortschritt.
 // Das Rendering (scenes/GameScene.js) liest nur den Zustand und setzt Sprites.
-import { MAX_LEVEL } from './config.js';
+import { MAX_LEVEL, CHEF, CHEF_CHANCE } from './config.js';
 import { buildLevel } from './levels.js';
 import { getInput } from './input.js';
 import { resolveX, resolveY } from './collide.js';
@@ -13,7 +13,12 @@ export class GameLogic {
    *                 levelLoaded(), victory(score) }
    */
   constructor(hooks) {
-    this.h = hooks;
+    this.h = Object.assign({
+      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {}
+    }, hooks);
+    this.chefChance = CHEF_CHANCE;           // 5 % pro Level (zum Testen überschreibbar)
+    this.chef = null;
+    this.tesla = null;
     const sv = loadSave();
     this.maxUnlocked = sv.maxUnlocked;
     this.score = 0;                          // Punkte zählen pro Run (Start bei 0)
@@ -119,8 +124,140 @@ export class GameLogic {
     this.save();
     this.h.levelLoaded();
     this.h.hud();
+    this.setupChef();
+    const armorNote = { 17: 'Gegner tragen jetzt Rüstung!', 33: 'Die Rüstung wird stärker!', 49: 'Stärkste Rüstung – Vorsicht!' }[lv];
     if (lv === MAX_LEVEL) this.h.toast('LEVEL 50: Erklimme den Speicher-Turm und befreie die Prinzessin!', 5000);
-    else this.h.toast(`Level ${lv}/50 • Boden: ${this.level.grain.name}`);
+    else this.h.toast(`Level ${lv}/50 • ${armorNote || 'Boden: ' + this.level.grain.name}`, armorNote ? 4200 : 3600);
+  }
+
+  // ------------------------------------------------- Monster-Schaden & Rüstung
+  /** Schaden an einem Monster. Zuerst geht die Rüstung kaputt (solange hp > baseHp). true = besiegt. */
+  damageEnemy(e, n = 1) {
+    const armored = e.armorTier > 0 && e.hp > e.baseHp;
+    e.hp -= n;
+    e.flash = 0.16;
+    const sound = this.h.sound;
+    if (armored && e.hp > e.baseHp) {
+      sound.clang();                                     // Rüstung hält (metallisches Klirren)
+      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.4, '#e2e8f0', 7);
+    } else {
+      if (armored) { this.h.armorBreak(e); sound.armorBreak(); }   // Rüstung bricht ab
+      sound.hitEnemy(e.type);
+      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fde047', 9);
+    }
+    return e.hp <= 0;
+  }
+
+  // ------------------------------------------- Event "Da Chef kummt!" (Tesla)
+  /** Beim Levelstart auswürfeln (5 %). In Boss-Leveln: 50 % davor, 50 % mitten im Bosskampf. */
+  setupChef() {
+    this.tesla = null;
+    this.chef = null;
+    this.h.chef({ on: false });
+    if (Math.random() >= this.chefChance) return;
+    const lv = this.level;
+    const inFight = Boolean(lv.boss) && Math.random() < 0.5;
+    const playEnd = lv.arena ? lv.arena.triggerX : lv.worldW;
+    this.chef = inFight
+      ? { kind: 'fight', delay: 3 + Math.random() * 9, t: 0, state: 'armed' }
+      : { kind: 'pos', triggerX: playEnd * (0.3 + 0.5 * Math.random()), t: 0, state: 'armed' };
+  }
+
+  /** Warnung starten (auch von außen aufrufbar, z. B. zum Testen). */
+  startChefWarning() {
+    if (!this.chef) this.chef = { kind: 'pos', triggerX: 0, t: 0, state: 'armed' };
+    if (this.chef.state !== 'armed') return;
+    this.chef.state = 'warn';
+    this.chef.t = 0;
+    this.h.sound.warning();
+    this.h.chef({ on: true, dur: CHEF.warn });
+  }
+
+  spawnTesla() {
+    const v = this.h.view();
+    this.chef.state = 'drive';
+    this.tesla = { x: v.r + 80, y: this.level.groundY - CHEF.h, w: CHEF.w, h: CHEF.h, vx: -CHEF.speed, t: 0, hit: new Set() };
+    this.h.sound.honk();
+    this.h.chef({ on: false });
+  }
+
+  updateChef(dt) {
+    const c = this.chef, p = this.player, lv = this.level;
+    if (!c) return;
+    if (c.state === 'armed') {
+      if (c.kind === 'pos') {
+        if (p.x > c.triggerX) this.startChefWarning();
+      } else if (lv.boss && this.fightLocked && ['walk', 'windup', 'charge', 'jump', 'recover', 'stun'].includes(lv.boss.state)) {
+        c.t += dt;                                        // Zeit seit Kampfbeginn
+        if (c.t >= c.delay) this.startChefWarning();
+      }
+    } else if (c.state === 'warn') {
+      c.t += dt;
+      if (c.t >= CHEF.warn) this.spawnTesla();
+    }
+    if (this.tesla) this.updateTesla(dt);
+  }
+
+  updateTesla(dt) {
+    const t = this.tesla, lv = this.level, p = this.player;
+    const oldX = t.x;
+    t.x += t.vx * dt;
+    t.t += dt;
+    // überstrichener Bereich dieses Schritts (bei hohem Tempo kein Durchtunneln)
+    const sw = { x: Math.min(oldX, t.x), y: t.y, w: Math.abs(t.x - oldX) + t.w, h: t.h };
+    const hits = (r, inset = 0, insetY = inset) =>
+      sw.x < r.x + r.w - inset && sw.x + sw.w > r.x + inset && sw.y < r.y + r.h - insetY && sw.y + sw.h > r.y + insetY;
+
+    const v = this.h.view();
+    if (t.x < v.r && t.x + t.w > v.l) this.shake = Math.max(this.shake, 0.12);
+
+    // Strukturen im Weg werden zerstört
+    for (const o of lv.obstacles) {
+      if (o.disabled || o.destroyed || !hits(o)) continue;
+      o.destroyed = true;
+      o.disabled = true;
+      this.h.sound.crash();
+      this.h.structureDestroyed(o);
+    }
+
+    // Monster: je 5 Schaden (einmal pro Fahrt)
+    for (const e of lv.enemies) {
+      if (!e.alive || t.hit.has(e) || !hits(e)) continue;
+      t.hit.add(e);
+      if (this.damageEnemy(e, CHEF.damage)) {
+        e.alive = false;
+        this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
+      } else {
+        e.vx = -260; e.knock = 0.3;
+      }
+    }
+    const b = lv.boss;
+    if (b && !t.hit.has(b) && !['dormant', 'intro', 'dying', 'dead'].includes(b.state) && hits(b)) {
+      t.hit.add(b);
+      hitBoss(this, CHEF.damage);
+    }
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {     // Boss-Geschosse werden überfahren
+      if (hits(this.projectiles[i])) { this.h.sparks(this.projectiles[i].x, this.projectiles[i].y, '#e2e8f0', 6); this.projectiles.splice(i, 1); }
+    }
+
+    // Spieler: 5 Herzen Schaden – außer man springt über den Wagen
+    if (!t.hit.has(p) && p.invuln <= 0 && hits(p, 4, 9)) {      // 9 px Sprung-Toleranz über dem Dach
+      t.hit.add(p);
+      let dead = false;
+      for (let i = 0; i < CHEF.damage && !dead; i++) dead = this.loseHeart();   // zuerst blaue, dann rote Herzen
+      p.invuln = 1.5; p.vx = -260; p.vy = -320; p.onGround = false;
+      this.shake = 0.6;
+      this.h.sound.hurt();
+      this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
+      this.h.hud();
+      if (dead) this.triggerGameOver();
+    }
+
+    // links aus dem Bild gefahren -> verschwindet
+    if (t.x + t.w < v.l - 80 || t.t > 6) {
+      this.tesla = null;
+      this.chef.state = 'done';
+    }
   }
 
   // ---------------------------------------------------------------- Kampf
@@ -143,15 +280,12 @@ export class GameLogic {
       if (!e.alive) continue;
       const hit = hx < e.x + e.w && hx + reachW > e.x && hy < e.y + e.h && hy + reachH > e.y;
       if (!hit) continue;
-      e.hp -= 1;
-      e.flash = 0.16;
+      const slain = this.damageEnemy(e, 1);
       e.vx = p.facing * 185;
       e.knock = 0.15;
       if (e.type === 'pigeon') e.vy = -115;
       this.hitStop = 0.032;
-      this.h.sound.hitEnemy(e.type);
-      this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fde047', 9);
-      if (e.hp <= 0) {
+      if (slain) {
         e.alive = false;
         this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
         this.save();
@@ -411,12 +545,9 @@ export class GameLogic {
       if (overlap) {
         const stomp = p.vy > 40 && p.y + p.h - p.vy * dt <= e.y + 12;
         if (stomp) {
-          e.hp -= 1;
-          e.flash = 0.16;
+          const slain = this.damageEnemy(e, 1);
           p.vy = -335;
-          sound.hitEnemy(e.type);
-          this.h.sparks(e.x + e.w * 0.5, e.y, '#fde047', 8);
-          if (e.hp <= 0) {
+          if (slain) {
             e.alive = false;
             this.addScore(e.minion ? 0 : 200, e.x + e.w * 0.5, e.y - 6);
             this.save();
@@ -431,6 +562,7 @@ export class GameLogic {
     // Boss & Projektile
     if (lv.boss) updateBoss(this, dt, nowSec);
     updateProjectiles(this, dt);
+    this.updateChef(dt);
 
     // Ziel / Prinzessin (bei Boss-Leveln erst nach dem Sieg offen)
     const g = lv.goal;

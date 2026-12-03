@@ -374,7 +374,14 @@ export function buildLevel(levelNum) {
     boss = makeBoss(lv, arena, groundY);
   }
 
-  for (const en of enemies) { en.speed = Math.abs(en.vx); en.knock = 0; }
+  // Rüstung: Monster mit mehr HP als in der Ursprungsversion tragen sichtbar eine Rüstung.
+  // Ursprungs-HP: Ratte 2, Maus 1, Taube 1. Die Rüstung hält, solange hp > baseHp.
+  const armorTier = Math.min(3, Math.floor((lv - 1) / 16));      // 0 = keine, 1..3 = Eisen / Stahl / Gold-Schwarz
+  for (const en of enemies) {
+    en.speed = Math.abs(en.vx); en.knock = 0;
+    en.baseHp = en.type === 'rat' ? 2 : 1;
+    en.armorTier = armorTier;
+  }
 
   return {
     levelNum: lv,

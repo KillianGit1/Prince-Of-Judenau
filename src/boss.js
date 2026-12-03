@@ -107,7 +107,7 @@ function summon(g) {
     lv.enemies.push({
       type: 'mouse', label: 'Maus', x, y: lv.groundY - 18, w: 28, h: 18,
       vx: side * 130, vy: 0, minX: A.x1 + 30, maxX: A.right, hp: 1, facing: side,
-      phase: Math.random() * 6, flash: 0, alive: true, speed: 130, knock: 0, minion: true
+      phase: Math.random() * 6, flash: 0, alive: true, speed: 130, knock: 0, minion: true, baseHp: 1, armorTier: 0
     });
     g.h.sparks(x + 14, lv.groundY - 12, '#fb923c', 8);
   }
@@ -173,7 +173,7 @@ function finishDeath(g) {
   g.fightLocked = false;
   lv.goal.locked = false;
   let tower = false;
-  for (const o of lv.obstacles) if (o.tower) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
+  for (const o of lv.obstacles) if (o.tower && !o.destroyed) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
   g.addScore(1000 * b.tier, bx, b.y - 20, true);
   g.h.sound.levelClear();
   g.shake = 0.5;

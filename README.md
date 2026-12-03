@@ -65,6 +65,29 @@ Die Bestenliste speichert die Daten bei [Supabase](https://supabase.com) (kosten
 - **Schummeln:** Ein Spiel im Browser lässt sich nicht fälschungssicher machen. Die Datenbank-Regeln lassen nur plausible Werte zu (z. B. höchstens 20 000 Punkte pro geschafftem Level, Name 1–16 Zeichen), niemand kann Einträge ändern oder löschen. Unpassende Einträge löschst du selbst im Dashboard unter **Table Editor → scores**.
 - **Datenschutz:** Die Liste ist öffentlich. Spieler sollten Spitznamen statt echter Namen verwenden.
 
+## Gepanzerte Monster
+Mit steigendem Level bekommen Mäuse, Ratten und Tauben mehr HP als in der Ursprungsversion (Ratte 2, Maus 1, Taube 1). Diese Extra-HP erkennst du an einer **sichtbaren Rüstung**:
+
+| Level | Rüstung | Aussehen |
+|---|---|---|
+| 1–16 | keine | normale Monster |
+| 17–32 | Stufe 1 | Eisenhelm und Rückenpanzer |
+| 33–48 | Stufe 2 | Stahlpanzer mit rotem Helmbusch und Brustplatte |
+| 49–50 | Stufe 3 | schwarz-goldene Rüstung mit Stacheln und Hörnern |
+
+Zu Beginn von Level 17, 33 und 49 weist ein Hinweis darauf hin. Treffer auf die Rüstung klirren metallisch. Sobald die Extra-HP aufgebraucht sind, **bricht die Rüstung** ab (Funken) und das Monster ist normal verwundbar.
+
+## Event „Da Chef kummt!"
+In **jedem Level** (auch in Boss-Leveln, dort zur Hälfte mitten im Bosskampf) besteht eine Chance von **5 %**, dass ein Event startet:
+1. Eine Warnung **„Da Chef kummt!"** erscheint (roter Rahmen, Pfeile am rechten Bildrand, Alarmton, ca. 2,4 s).
+2. Danach rast ein **grauer Tesla** (mit dem Chef am Steuer: Mann mit kurzen braunen Haaren) sehr schnell von **rechts nach links** durchs Bild.
+3. Er **zerstört alle Strukturen** auf seinem Weg (Paletten, Big Bags, LKW). Schwebende Plattformen über Wagenhöhe bleiben heil.
+4. Trifft er **Monster oder Bosse**, machen sie **5 HP Schaden**. Trifft er **dich**, verlierst du **5 Herzen** (zuerst blaue, dann rote; bei zu wenigen Herzen ist Game Over).
+5. **Drüberspringen** rettet dich. Das Zeitfenster zum Absprung ist kurz, springe, sobald der Wagen am Bildrand auftaucht.
+6. Sobald er links aus dem Bild fährt, verschwindet er.
+
+Die Wahrscheinlichkeit ändert man in `CHEF_CHANCE`, Tempo/Schaden/Warnzeit in `CHEF` (beides in `src/config.js`).
+
 ## Bosse
 Am Ende von Level **10, 20, 30, 40** wartet ein Mini-Boss, in **Level 50** der End-Boss. Betrittst du die Arena am Levelende, erscheint der Boss, hinter dir wird abgesperrt (kein Zurück) und oben erscheint seine **Lebensleiste**. Das Tor (bzw. in Level 50 Turm und Prinzessin) öffnet sich erst, wenn der Boss besiegt ist. Vor und in der Arena liegen rote Herzen.
 

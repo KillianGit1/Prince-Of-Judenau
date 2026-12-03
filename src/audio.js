@@ -148,4 +148,29 @@ export class SoundEngine {
     this.tone(120, 50, 0.55, 'sawtooth', 0.09);
     this.noise(0.4, 0.06, 450);
   }
+
+  warning() {
+    [880, 660, 880, 660, 880].forEach((f, i) => this.tone(f, f, 0.16, 'square', 0.07, i * 0.2));
+  }
+
+  honk() {
+    this.tone(392, 392, 0.4, 'sawtooth', 0.07);
+    this.tone(494, 494, 0.4, 'sawtooth', 0.06);
+    this.noise(0.6, 0.05, 700);
+  }
+
+  crash() {
+    this.noise(0.2, 0.08, 400);
+    this.tone(140, 60, 0.16, 'square', 0.05);
+  }
+
+  clang() {
+    this.tone(1500, 1100, 0.07, 'triangle', 0.08);
+    this.noise(0.04, 0.05, 4200);
+  }
+
+  armorBreak() {
+    this.tone(900, 300, 0.18, 'triangle', 0.08);
+    this.noise(0.12, 0.07, 2500);
+  }
 }

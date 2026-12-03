@@ -2,7 +2,7 @@ import { STAGE_H, GRAINS, hex } from '../config.js';
 import { GameLogic } from '../logic.js';
 import { SoundEngine } from '../audio.js';
 import { bindKeyboard } from '../input.js';
-import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
+import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
 
 const TAU = Math.PI * 2;
 
@@ -34,6 +34,10 @@ export class GameScene extends Phaser.Scene {
       levelLoaded: () => this.buildWorld(),
       points: (x, y, n, big) => this.pointsPopup(x, y, n, big),
       boss: (d) => this.game.events.emit('boss', d),
+      view: () => ({ l: this.camX, r: this.camX + (this.viewW || 1100) }),
+      chef: (d) => this.game.events.emit('chef', d),
+      structureDestroyed: (o) => this.destroyStructure(o),
+      armorBreak: (e) => this.armorBreakFx(e),
       victory: (score, run) => this.game.events.emit('victory', score, run),
       gameOver: (score, level, run) => this.game.events.emit('gameover', score, level, run)
     };
@@ -96,6 +100,7 @@ export class GameScene extends Phaser.Scene {
     for (const sp of this.projSprites.values()) sp.destroy();
     this.projSprites.clear();
     this.barrier = null;
+    if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -150,6 +155,30 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.camX = 0;
+  }
+
+  // ------------------------------------------- Zerstörung & Rüstungsbruch
+  destroyStructure(o) {
+    if (o.sprite) o.sprite.setVisible(false);
+    if (o.rope) o.rope.setVisible(false);
+    const cols = o.kind === 'pallet' ? ['#d99b52', '#8f5824', '#5c3712']
+      : o.kind === 'bigbag' ? [o.color || '#f8fafc', '#f59e0b', '#94a3b8']
+      : o.part === 'cab' ? [o.cabColor || '#dc2626', '#bae6fd', '#0f172a']
+      : ['#e2e8f0', '#94a3b8', '#475569'];
+    const n = Math.min(26, 10 + Math.floor((o.w * o.h) / 350));
+    for (let i = 0; i < n; i++) {
+      this.spawnPart(o.x + Math.random() * o.w, o.y + Math.random() * o.h,
+        -250 - Math.random() * 700, -150 - Math.random() * 380, 2.5 + Math.random() * 4,
+        hex(cols[i % cols.length]), 0.7 + Math.random() * 0.5, 900);
+    }
+  }
+
+  armorBreakFx(e) {
+    const cols = ['#e2e8f0', '#94a3b8', '#fbbf24'];
+    for (let i = 0; i < 9; i++) {
+      this.spawnPart(e.x + e.w * 0.5, e.y + e.h * 0.4, (Math.random() - 0.5) * 320, -120 - Math.random() * 200,
+        2 + Math.random() * 2.5, hex(cols[i % 3]), 0.55, 700);
+    }
   }
 
   // ---------------------------------------------------------- Punkte-Popup
@@ -277,6 +306,19 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.barrier) this.barrier.setVisible(L.fightLocked);
 
+    // Tesla ("Da Chef kummt!")
+    const T = L.tesla;
+    if (T) {
+      if (!this.teslaSprite) this.teslaSprite = this.add.image(0, 0, 'tesla').setOrigin(0, 0).setDepth(30);
+      this.teslaSprite.setPosition(T.x - TESLA_TEX.offX, T.y - TESLA_TEX.offY);
+      for (let i = 0; i < 2; i++) {                                     // Staub & Funken hinter dem Wagen
+        this.spawnPart(T.x + T.w + 4, lv.groundY - 4 - Math.random() * 14, 200 + Math.random() * 380, -30 - Math.random() * 110,
+          2 + Math.random() * 3, Math.random() < 0.3 ? 0xfde047 : hex(lv.grain.kernel), 0.45, 260);
+      }
+    } else if (this.teslaSprite) {
+      this.teslaSprite.destroy(); this.teslaSprite = null;
+    }
+
     // Projektile (Säcke & Schockwellen)
     for (const q of L.projectiles) {
       let sp = this.projSprites.get(q);
@@ -303,7 +345,8 @@ export class GameScene extends Phaser.Scene {
       if (!e.alive) { s.setVisible(false); continue; }
       const mult = e.type === 'pigeon' ? 1.8 : e.type === 'mouse' ? 1.4 : 1;
       const idx = Math.floor((((e.phase * mult) % TAU + TAU) % TAU) / TAU * ENEMY_FRAMES) % ENEMY_FRAMES;
-      const key2 = `${e.type}_${idx}`;
+      const armored = e.armorTier > 0 && e.hp > e.baseHp;          // Rüstung sichtbar, solange hp > Ursprungs-HP
+      const key2 = armored ? `${e.type}_a${e.armorTier}_${idx}` : `${e.type}_${idx}`;
       if (s.texture.key !== key2) s.setTexture(key2);
       s.setPosition(e.x + e.w * 0.5, e.y + e.h * 0.5);
       s.setFlipX(e.facing === -1);
@@ -316,6 +359,7 @@ export class GameScene extends Phaser.Scene {
     const W = this.scale.width, H = this.scale.height;
     const zoom = H / STAGE_H;
     const viewW = W / zoom;
+    this.viewW = viewW;
     const L = this.logic, lv = L.level, p = L.player;
     if (!lv) return;
 
