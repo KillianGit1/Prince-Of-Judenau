@@ -439,6 +439,33 @@ function bossWeapon(c, kind, hx, hy, ang) {
   c.restore();
 }
 
+// Kurze graue Haare: zackige Oberkante, M-förmige (zurückweichende) Haarlinie, Koteletten, Ohren.
+// Bewusst unregelmäßig und ohne Umrandung, damit es nach Haaren aussieht und nicht nach einem Helm.
+function drawGreyHair(c, hy, color, skin) {
+  const R = 15.4;
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(-14.6, hy + 5);
+  const n = 10;
+  for (let i = 0; i <= n; i++) {
+    const a = Math.PI * (1.0 + (i / n));                          // von links (π) über den Scheitel nach rechts (2π)
+    const rr = R + (i % 2 ? 3.2 : 0.6) + ((i * 7) % 3) * 0.5;     // abwechselnd Spitzen und Ausbuchtungen
+    c.lineTo(Math.cos(a) * rr, hy + Math.sin(a) * rr);
+  }
+  c.lineTo(14.6, hy + 5);
+  c.lineTo(13.2, hy - 3.2); c.lineTo(8.8, hy - 8.4); c.lineTo(4.6, hy - 5.6); c.lineTo(0, hy - 9);
+  c.lineTo(-4.6, hy - 5.6); c.lineTo(-8.8, hy - 8.4); c.lineTo(-13.2, hy - 3.2);                // Geheimratsecken
+  c.closePath(); c.fill();
+  c.strokeStyle = '#94a3b8'; c.lineWidth = 1; c.lineCap = 'round';                              // Haarsträhnen
+  c.beginPath();
+  for (const [x1, y1, x2, y2] of [[-11, -2, -13.5, -10], [-6, -9, -9, -15], [0, -10, 0.5, -17], [6, -9, 9.5, -15], [11, -2, 13.8, -10], [-14, 0, -14.5, 5], [14, 0, 14.5, 5]]) {
+    c.moveTo(x1, hy + y1); c.lineTo(x2, hy + y2);
+  }
+  c.stroke();
+  c.fillStyle = skin;                                                                              // Ohren
+  c.beginPath(); c.arc(-15.6, hy + 3.5, 2.6, 0, TAU); c.arc(15.6, hy + 3.5, 2.6, 0, TAU); c.fill();
+}
+
 function drawBoss(c, look, scale, pose, frame) {
   const POSE = {
     walk:   { lean: 0,     sq: 0, hand: [38, -46],  ang: -0.9, left: [-34, -36] },
@@ -510,8 +537,7 @@ function drawBoss(c, look, scale, pose, frame) {
     c.beginPath(); c.arc(0, hy - 1, 17, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
     c.fillRect(-2, hy - 16, 4, 20);
   } else if (look.hat === 'grey') {
-    c.beginPath(); c.arc(0, hy - 1, 16.5, Math.PI * 0.92, Math.PI * 2.08); c.closePath(); c.fill(); c.stroke();   // graue Haare
-    c.fillRect(-16, hy - 3, 5, 9); c.fillRect(11, hy - 3, 5, 9);                                              // Koteletten
+    drawGreyHair(c, hy, look.hatColor, look.skin);
   } else if (look.hat === 'hood') {
     c.beginPath(); c.arc(0, hy, 19, Math.PI * 0.9, Math.PI * 2.1); c.closePath(); c.fill(); c.stroke();
   } else if (look.hat === 'horns') {
@@ -531,7 +557,7 @@ function drawBoss(c, look, scale, pose, frame) {
   c.beginPath(); c.arc(-6, hy + 1, 3.6, 0, TAU); c.arc(6, hy + 1, 3.6, 0, TAU); c.fill();
   c.fillStyle = look.cape || angry ? '#dc2626' : '#111827';
   c.beginPath(); c.arc(-5, hy + 1, 1.9, 0, TAU); c.arc(7, hy + 1, 1.9, 0, TAU); c.fill();
-  c.strokeStyle = look.brow || '#111827'; c.lineWidth = 2.2;
+  c.strokeStyle = look.brow || '#111827'; c.lineWidth = look.brow ? 3 : 2.2;
   c.beginPath(); c.moveTo(-11, hy - 6); c.lineTo(-2, hy - 2); c.moveTo(11, hy - 6); c.lineTo(2, hy - 2); c.stroke();
   if (look.hat === 'grey') {                                                  // grauer Schnurrbart
     c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(0, hy + 5, 7, 2.6, 0, 0, TAU); c.fill();
@@ -621,7 +647,7 @@ function drawHusoTruckBody(c) {                    // Blick nach rechts (Fahrerh
   c.save(); c.beginPath(); c.moveTo(164, 52); c.lineTo(194, 52); c.lineTo(208, 65); c.lineTo(164, 65); c.closePath(); c.clip();
   c.fillStyle = '#f97316'; c.beginPath(); c.arc(176, 70, 11, Math.PI, 0); c.fill();                    // Warnweste
   c.fillStyle = '#e8b88a'; c.beginPath(); c.arc(180, 58.5, 6.5, 0, TAU); c.fill();                      // Gesicht
-  c.fillStyle = '#cbd5e1'; c.beginPath(); c.arc(179, 56.5, 7, Math.PI * 0.95, Math.PI * 2.05); c.closePath(); c.fill();   // graue Haare
+  c.save(); c.translate(180, 58.5); c.scale(0.43, 0.43); drawGreyHair(c, 0, '#cbd5e1', '#e8b88a'); c.restore();     // graue Haare (klein)
   c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(184, 61.5, 3.2, 1.3, 0, 0, TAU); c.fill();           // Schnurrbart
   c.fillStyle = '#111827'; c.beginPath(); c.arc(183, 58, 1, 0, TAU); c.fill();
   c.strokeStyle = '#9ca3af'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(181, 55.6); c.lineTo(185.5, 56.6); c.stroke();

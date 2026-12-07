@@ -101,7 +101,7 @@ export function getGrainForLevel(lv) {
 // ---------------------------------------------------------------------------
 export const BOSS_LEVELS = [10, 20, 30, 40, 50];
 export const BOSS_DEFS = {
-  10: { tier: 1, name: 'Huso',   hp: 16, scale: 1.0,  wMul: 1.15, speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge', 'tire', 'truck'] },
+  10: { tier: 1, name: 'Huso',   hp: 16, scale: 1.0,  wMul: 1.15, speed: 70,  charge: 310, cd: 2.1,  attacks: ['tire', 'truck'] },
   20: { tier: 2, name: 'Vinko',  hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
   30: { tier: 3, name: 'Petru',  hp: 38, scale: 1.16, speed: 98,  charge: 370, cd: 1.6,  attacks: ['charge', 'slam', 'throw'] },
   40: { tier: 4, name: 'Markus', hp: 52, scale: 1.26, speed: 112, charge: 400, cd: 1.4,  attacks: ['charge', 'slam', 'throw', 'summon'] },
@@ -127,7 +127,7 @@ export const HUSO_TRUCK = {
   speed: 760,           // Höchsttempo px/s (schneller = kürzer "überdeckt" er den Spieler = leichter zu überspringen)
   accel: 1400,
   damage: 2,            // Herzen bei Überfahren (nicht blockbar)
-  cooldown: 9,          // Sekunden bis der LKW erneut kommen kann (wütend: 6)
+  cooldown: 7,          // Sekunden bis der LKW erneut kommen kann (wütend: ca. 4,6)
   plate: 'EU 797 BX',
   lettering: 'Huso Islamovic Transporte'
 };
