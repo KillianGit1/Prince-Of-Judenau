@@ -23,6 +23,7 @@ __m["src/assets.js"] = (function () {
 //               (1=Vinko, 2=Huso, 3=Petru, 4=Markus, 5=Arni; Ankerpunkt = Fußmitte)
 //    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
 //    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
+//    Huso-LKW:  huso_truck_r / huso_truck_l (240x110, Boden bei y=100, Körper bei x 20..220), proj_tire
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================
@@ -134,12 +135,13 @@ function getGrainForLevel(lv) {
 //   speed   = Laufgeschwindigkeit, charge = Geschwindigkeit beim Sturmangriff
 //   cd      = Pause zwischen Angriffen (Sekunden)
 //   attacks = freigeschaltete Angriffe: charge (Sturmangriff), slam (Sprung + Schockwellen),
-//             throw (Sack-Würfe), summon (ruft Mäuse)
+//             throw (Sack-Würfe), summon (ruft Mäuse),
+//             tire (rollt einen LKW-Reifen), truck (Husos LKW-Überfahrangriff)
 // ---------------------------------------------------------------------------
 const BOSS_LEVELS = [10, 20, 30, 40, 50];
 const BOSS_DEFS = {
-  10: { tier: 1, name: 'Vinko',  hp: 16, scale: 1.0,  speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge'] },
-  20: { tier: 2, name: 'Huso',   hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
+  10: { tier: 1, name: 'Huso',   hp: 16, scale: 1.0,  wMul: 1.15, speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge', 'tire', 'truck'] },
+  20: { tier: 2, name: 'Vinko',  hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
   30: { tier: 3, name: 'Petru',  hp: 38, scale: 1.16, speed: 98,  charge: 370, cd: 1.6,  attacks: ['charge', 'slam', 'throw'] },
   40: { tier: 4, name: 'Markus', hp: 52, scale: 1.26, speed: 112, charge: 400, cd: 1.4,  attacks: ['charge', 'slam', 'throw', 'summon'] },
   50: { tier: 5, name: 'Arni',   hp: 75, scale: 1.42, speed: 128, charge: 440, cd: 1.15, attacks: ['charge', 'slam', 'throw', 'summon'] }
@@ -157,7 +159,19 @@ const CHEF = {
   w: 172, h: 52     // Größe der Trefferbox
 };
 
-return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS, CHEF_CHANCE, CHEF };
+// Husos LKW (Level-10-Boss): weißer Koffer-LKW, fährt als Angriff quer durch die Arena.
+const HUSO_TRUCK = {
+  w: 200, h: 66,        // Trefferbox (Koffer 138 px hoch 66, Fahrerhaus 62 px hoch 54)
+  boxW: 138, cabW: 62, cabH: 54,
+  speed: 760,           // Höchsttempo px/s (schneller = kürzer "überdeckt" er den Spieler = leichter zu überspringen)
+  accel: 1400,
+  damage: 2,            // Herzen bei Überfahren (nicht blockbar)
+  cooldown: 9,          // Sekunden bis der LKW erneut kommen kann (wütend: 6)
+  plate: 'EU 797 BX',
+  lettering: 'Huso Islamovic Transporte'
+};
+
+return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS, CHEF_CHANCE, CHEF, HUSO_TRUCK };
 })();
 
 // ===== src/textures.js =====
@@ -565,7 +579,8 @@ const BOSS_TEX = { w: 200, h: 180, ox: 100, oy: 160 };
 const BOSS_POSES = ['windup', 'charge', 'jump', 'smash', 'stun'];
 
 const BOSS_LOOKS = {
-  1: { body: '#b91c1c', trim: '#fbbf24', legs: '#1e3a8a', skin: '#fcd34d', hat: 'cap',    hatColor: '#7f1d1d', weapon: 'fork' },
+  // Huso: LKW-Fahrer – graue Haare, Schnurrbart, dicker Bauch, orange Warnweste, Schraubenschlüssel
+  1: { body: '#2563eb', trim: '#fbbf24', legs: '#374151', skin: '#e8b88a', hat: 'grey',   hatColor: '#cbd5e1', weapon: 'wrench', belly: true, vest: '#f97316', brow: '#9ca3af' },
   2: { body: '#1d4ed8', trim: '#e5e7eb', legs: '#1f2937', skin: '#e8b88a', hat: 'helmet', hatColor: '#94a3b8', weapon: 'hammer' },
   3: { body: '#15803d', trim: '#fde047', legs: '#3f2b1a', skin: '#f1c58f', hat: 'hood',   hatColor: '#14532d', weapon: 'sack' },
   4: { body: '#7e22ce', trim: '#fbbf24', legs: '#1f1633', skin: '#d9a273', hat: 'horns',  hatColor: '#cbd5e1', weapon: 'axe' },
@@ -574,9 +589,13 @@ const BOSS_LOOKS = {
 
 function bossWeapon(c, kind, hx, hy, ang) {
   c.save(); c.translate(hx, hy); c.rotate(ang); c.lineCap = 'round';
-  c.strokeStyle = '#78350f'; c.lineWidth = 5;
+  c.strokeStyle = kind === 'wrench' ? '#94a3b8' : '#78350f'; c.lineWidth = kind === 'wrench' ? 6 : 5;
   c.beginPath(); c.moveTo(-8, 0); c.lineTo(kind === 'sword' ? 6 : 46, 0); c.stroke();
-  if (kind === 'fork') {
+  if (kind === 'wrench') {
+    c.fillStyle = '#cbd5e1'; c.strokeStyle = '#475569'; c.lineWidth = 2;
+    c.beginPath(); c.arc(54, 0, 11, 0, TAU); c.fill(); c.stroke();
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.fillRect(56, -4.5, 16, 9); c.restore();   // Maul
+  } else if (kind === 'fork') {
     c.strokeStyle = '#cbd5e1'; c.lineWidth = 3;
     c.beginPath(); c.moveTo(44, -9); c.lineTo(44, 9); c.moveTo(44, -9); c.lineTo(66, -9);
     c.moveTo(44, 0); c.lineTo(70, 0); c.moveTo(44, 9); c.lineTo(66, 9); c.stroke();
@@ -638,9 +657,22 @@ function drawBoss(c, look, scale, pose, frame) {
 
   // Torso & Gürtel
   c.fillStyle = look.body; c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 2;
-  c.beginPath(); c.roundRect(-25, -66 + sq, 50, 44, 11); c.fill(); c.stroke();
-  c.fillStyle = look.trim; c.fillRect(-25, -36 + sq, 50, 6);
-  c.fillRect(-4, -38 + sq, 8, 10);
+  if (look.belly) {
+    c.beginPath(); c.roundRect(-27, -66 + sq, 54, 40, 12); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(14, -40 + sq, 27, 22, 0, 0, TAU); c.fill(); c.stroke();          // Bauch ragt nach vorn
+    c.fillStyle = look.vest; c.strokeStyle = 'rgba(0,0,0,0.35)';                                // Warnweste
+    c.beginPath(); c.roundRect(-24, -64 + sq, 48, 36, 10); c.fill();
+    c.beginPath(); c.ellipse(14, -40 + sq, 24, 19, 0, 0, TAU); c.fill();
+    c.save();                                                                                    // Reflexstreifen
+    c.beginPath(); c.roundRect(-24, -64 + sq, 48, 36, 10); c.ellipse(14, -40 + sq, 24, 19, 0, 0, TAU); c.clip();
+    c.fillStyle = '#e5e7eb'; c.fillRect(-26, -54 + sq, 70, 4); c.fillRect(-26, -42 + sq, 70, 4);
+    c.restore();
+    c.fillStyle = '#111827'; c.fillRect(-25, -28 + sq, 50, 4);                                   // Gürtel unter dem Bauch
+  } else {
+    c.beginPath(); c.roundRect(-25, -66 + sq, 50, 44, 11); c.fill(); c.stroke();
+    c.fillStyle = look.trim; c.fillRect(-25, -36 + sq, 50, 6);
+    c.fillRect(-4, -38 + sq, 8, 10);
+  }
 
   // Kopf
   const hy = -78 + sq + (pose === 'stun' ? 3 : 0);
@@ -655,6 +687,9 @@ function drawBoss(c, look, scale, pose, frame) {
   } else if (look.hat === 'helmet') {
     c.beginPath(); c.arc(0, hy - 1, 17, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
     c.fillRect(-2, hy - 16, 4, 20);
+  } else if (look.hat === 'grey') {
+    c.beginPath(); c.arc(0, hy - 1, 16.5, Math.PI * 0.92, Math.PI * 2.08); c.closePath(); c.fill(); c.stroke();   // graue Haare
+    c.fillRect(-16, hy - 3, 5, 9); c.fillRect(11, hy - 3, 5, 9);                                              // Koteletten
   } else if (look.hat === 'hood') {
     c.beginPath(); c.arc(0, hy, 19, Math.PI * 0.9, Math.PI * 2.1); c.closePath(); c.fill(); c.stroke();
   } else if (look.hat === 'horns') {
@@ -674,8 +709,11 @@ function drawBoss(c, look, scale, pose, frame) {
   c.beginPath(); c.arc(-6, hy + 1, 3.6, 0, TAU); c.arc(6, hy + 1, 3.6, 0, TAU); c.fill();
   c.fillStyle = look.cape || angry ? '#dc2626' : '#111827';
   c.beginPath(); c.arc(-5, hy + 1, 1.9, 0, TAU); c.arc(7, hy + 1, 1.9, 0, TAU); c.fill();
-  c.strokeStyle = '#111827'; c.lineWidth = 2.2;
+  c.strokeStyle = look.brow || '#111827'; c.lineWidth = 2.2;
   c.beginPath(); c.moveTo(-11, hy - 6); c.lineTo(-2, hy - 2); c.moveTo(11, hy - 6); c.lineTo(2, hy - 2); c.stroke();
+  if (look.hat === 'grey') {                                                  // grauer Schnurrbart
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(0, hy + 5, 7, 2.6, 0, 0, TAU); c.fill();
+  }
   c.beginPath();
   if (pose === 'stun') { c.moveTo(-4, hy + 9); c.quadraticCurveTo(0, hy + 5, 4, hy + 9); }
   else { c.moveTo(-5, hy + 8); c.lineTo(5, hy + 8); }
@@ -725,16 +763,118 @@ function makeBossTextures(scene) {
   });
 }
 
+
+// ------------------------------------------------------------ Husos LKW
+// Texturgröße 240x110, Boden bei y = 100, LKW-Körper bei x 20..220 (Trefferbox 200 x 66).
+// Zwei Varianten, damit die Schrift in beide Fahrtrichtungen lesbar bleibt: huso_truck_r / huso_truck_l.
+const TRUCK_TEX = { w: 240, h: 110, offX: 20, offY: 100 };
+
+function drawHusoTruckBody(c) {                    // Blick nach rechts (Fahrerhaus vorn rechts)
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(120, 100, 106, 5, 0, 0, TAU); c.fill();   // Schatten
+  c.fillStyle = '#374151'; c.fillRect(24, 84, 194, 8);                                                    // Chassis
+
+  // Koffer-Aufbau (weiß)
+  const gb = c.createLinearGradient(0, 34, 0, 86); gb.addColorStop(0, '#ffffff'); gb.addColorStop(1, '#d1d5db');
+  c.fillStyle = gb; c.strokeStyle = '#64748b'; c.lineWidth = 2;
+  c.beginPath(); c.roundRect(20, 34, 138, 52, [6, 4, 2, 2]); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(148,163,184,0.55)'; c.lineWidth = 1;
+  for (let x = 43; x < 158; x += 23) { c.beginPath(); c.moveTo(x, 36); c.lineTo(x, 84); c.stroke(); }     // Sicken
+  c.fillStyle = '#1d4ed8'; c.fillRect(21, 64, 136, 4.5);                                                  // Firmenfarben
+  c.fillStyle = '#dc2626'; c.fillRect(21, 69.5, 136, 2.5);
+
+  // Fahrerhaus (weiß)
+  const gc = c.createLinearGradient(0, 46, 0, 86); gc.addColorStop(0, '#ffffff'); gc.addColorStop(1, '#cbd5e1');
+  c.fillStyle = gc; c.strokeStyle = '#64748b'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(158, 86); c.lineTo(158, 52); c.quadraticCurveTo(160, 46, 170, 46); c.lineTo(196, 46);
+  c.lineTo(214, 62); c.lineTo(220, 66); c.lineTo(220, 86); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(164, 52); c.lineTo(194, 52); c.lineTo(208, 65); c.lineTo(164, 65); c.closePath();
+  c.fillStyle = '#1e3a8a'; c.fill(); c.strokeStyle = '#475569'; c.lineWidth = 1.5; c.stroke();
+  c.strokeStyle = 'rgba(191,219,254,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(168, 63); c.lineTo(176, 54); c.stroke();
+  c.strokeStyle = '#94a3b8'; c.lineWidth = 1; c.beginPath(); c.moveTo(184, 66); c.lineTo(184, 85); c.stroke();   // Tür
+  c.fillStyle = '#94a3b8'; c.fillRect(186, 70, 7, 2.5);                                                          // Griff
+
+  // Huso am Steuer (blickt nach vorn, graue Haare, Schnurrbart)
+  c.save(); c.beginPath(); c.moveTo(164, 52); c.lineTo(194, 52); c.lineTo(208, 65); c.lineTo(164, 65); c.closePath(); c.clip();
+  c.fillStyle = '#f97316'; c.beginPath(); c.arc(176, 70, 11, Math.PI, 0); c.fill();                    // Warnweste
+  c.fillStyle = '#e8b88a'; c.beginPath(); c.arc(180, 58.5, 6.5, 0, TAU); c.fill();                      // Gesicht
+  c.fillStyle = '#cbd5e1'; c.beginPath(); c.arc(179, 56.5, 7, Math.PI * 0.95, Math.PI * 2.05); c.closePath(); c.fill();   // graue Haare
+  c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(184, 61.5, 3.2, 1.3, 0, 0, TAU); c.fill();           // Schnurrbart
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(183, 58, 1, 0, TAU); c.fill();
+  c.strokeStyle = '#9ca3af'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(181, 55.6); c.lineTo(185.5, 56.6); c.stroke();
+  c.restore();
+
+  // Scheinwerfer, Kühlergrill, Stoßstange
+  const hl = c.createRadialGradient(219, 74, 1, 219, 74, 13); hl.addColorStop(0, 'rgba(254,249,195,0.95)'); hl.addColorStop(1, 'rgba(254,249,195,0)');
+  c.fillStyle = hl; c.beginPath(); c.arc(219, 74, 13, 0, TAU); c.fill();
+  c.fillStyle = '#fef9c3'; c.fillRect(215, 71, 5, 7);
+  c.fillStyle = '#374151'; c.fillRect(210, 80, 11, 8);
+  c.fillStyle = '#ef4444'; c.fillRect(20, 48, 3, 11);                                                    // Rücklicht
+  c.fillStyle = '#374151'; c.fillRect(14, 84, 9, 8);                                                     // Heckstoßstange
+
+  // Auspuff hinter dem Fahrerhaus
+  c.fillStyle = '#cbd5e1'; c.strokeStyle = '#64748b'; c.lineWidth = 1.2; c.fillRect(151, 28, 6, 26); c.strokeRect(151, 28, 6, 26);
+
+  // Kennzeichen (Form; Text folgt im zweiten Durchgang, damit er nicht gespiegelt wird)
+  c.fillStyle = '#f8fafc'; c.strokeStyle = '#111827'; c.lineWidth = 1.5;
+  c.beginPath(); c.roundRect(96, 73, 52, 12.5, 2); c.fill(); c.stroke();
+  c.fillStyle = '#1d4ed8'; c.beginPath(); c.roundRect(96, 73, 8, 12.5, [2, 0, 0, 2]); c.fill();
+  c.fillStyle = '#fde047';
+  for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; c.beginPath(); c.arc(100 + Math.cos(a) * 2.4, 79.25 + Math.sin(a) * 2.4, 0.6, 0, TAU); c.fill(); }
+
+  // Räder (zwei hinten, eins vorn)
+  for (const wx of [48, 72, 190]) {
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(wx, 87, 15, 0, TAU); c.fill();
+    c.fillStyle = '#0b0f1a'; c.beginPath(); c.arc(wx, 87, 13, 0, TAU); c.fill();
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.arc(wx, 87, 7.5, 0, TAU); c.fill();
+    c.strokeStyle = '#6b7280'; c.lineWidth = 1.3;
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; c.beginPath(); c.moveTo(wx, 87); c.lineTo(wx + Math.cos(a) * 7, 87 + Math.sin(a) * 7); c.stroke(); }
+    c.fillStyle = '#6b7280'; c.beginPath(); c.arc(wx, 87, 2.4, 0, TAU); c.fill();
+  }
+}
+
+function drawHusoTruckText(c, facing) {            // Schrift immer lesbar (nicht gespiegelt)
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  const mx = (x) => (facing > 0 ? x : TRUCK_TEX.w - x);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#1e3a8a'; c.font = `bold 15px ${font}`; c.fillText('Huso Islamovic', mx(89), 44.5);
+  c.fillStyle = '#b91c1c'; c.font = `bold 14px ${font}`; c.fillText('Transporte', mx(89), 58);
+  const plate = 'EU 797 BX';                                                   // Kennzeichen am Heck
+  let fs = 9; c.font = `bold ${fs}px ${font}`;
+  while (c.measureText(plate).width > 40 && fs > 5.5) { fs -= 0.5; c.font = `bold ${fs}px ${font}`; }
+  c.fillStyle = '#111827'; c.fillText(plate, mx(126.5), 79.6);
+}
+
+function makeHusoTruck(scene) {
+  make(scene, 'huso_truck_r', TRUCK_TEX.w, TRUCK_TEX.h, (c) => { drawHusoTruckBody(c); drawHusoTruckText(c, 1); });
+  make(scene, 'huso_truck_l', TRUCK_TEX.w, TRUCK_TEX.h, (c) => {
+    c.save(); c.translate(TRUCK_TEX.w, 0); c.scale(-1, 1); drawHusoTruckBody(c); c.restore();
+    drawHusoTruckText(c, -1);
+  });
+  make(scene, 'proj_tire', 34, 34, (c) => {
+    c.translate(17, 17);
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.fill();
+    c.strokeStyle = '#374151'; c.lineWidth = 2;
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; c.beginPath(); c.moveTo(Math.cos(a) * 13, Math.sin(a) * 13); c.lineTo(Math.cos(a) * 16, Math.sin(a) * 16); c.stroke(); }
+    c.fillStyle = '#9ca3af'; c.beginPath(); c.arc(0, 0, 8, 0, TAU); c.fill();
+    c.strokeStyle = '#4b5563'; c.lineWidth = 1.5;
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 8, Math.sin(a) * 8); c.stroke(); }
+    c.fillStyle = '#374151'; c.beginPath(); c.arc(0, 0, 2.5, 0, TAU); c.fill();
+  });
+}
+
 function generateAllTextures(scene) {
   makePlayerFrames(scene);
   makeEnemyFrames(scene);
   makeWorld(scene);
   makeObjects(scene);
   makeBossTextures(scene);
+  makeHusoTruck(scene);
   make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }
 
-return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, generateAllTextures };
+return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, TRUCK_TEX, generateAllTextures };
 })();
 
 // ===== src/scenes/BootScene.js =====
@@ -765,14 +905,16 @@ return { BootScene };
 __m["src/boss.js"] = (function () {
 // Boss-Kampf: Arena-Auslöser, Angriffsmuster, Projektile, Schaden & Tod.
 // Reine Logik (kein Phaser). GameScene zeigt boss/projectiles nur an.
-const { BOSS_DEFS } = __m["src/config.js"];
+const { BOSS_DEFS, HUSO_TRUCK } = __m["src/config.js"];
 
 const GRAVITY = 1500;
-const WINDUP = { charge: 0.7, slam: 0.55, throw: 0.5, summon: 0.9 };
+const WINDUP = { charge: 0.7, slam: 0.55, throw: 0.5, summon: 0.9, tire: 0.55, truck: 0.7 };
+// Zustände, in denen Huso im LKW sitzt (unverwundbar, Boss-Körper ausgeblendet)
+const TRUCK_STATES = new Set(['truckBoard', 'truckRev', 'truckDrive', 'truckCrash']);
 
 function makeBoss(levelNum, arena, groundY) {
   const def = BOSS_DEFS[levelNum];
-  const w = Math.round(56 * def.scale);
+  const w = Math.round(56 * def.scale * (def.wMul || 1));
   const h = Math.round(84 * def.scale);
   return {
     tier: def.tier, name: def.name, def, w, h,
@@ -780,7 +922,7 @@ function makeBoss(levelNum, arena, groundY) {
     hp: def.hp, maxHp: def.hp,
     state: 'dormant', pose: 'walk', t: 0, anim: 0, cd: 1.2,
     last: null, next: null, flash: 0, hitCd: 0, enraged: 0,
-    onGround: false, chain: 0, shortWindup: false, dashDir: 1, moving: false, recoverT: 0, stunT: 0, landed: false
+    onGround: false, chain: 0, shortWindup: false, truck: null, truckCd: 4, truckTarget: 0, pendingTire: 0, dashDir: 1, moving: false, recoverT: 0, stunT: 0, landed: false
   };
 }
 
@@ -826,6 +968,8 @@ function startFight(g) {
 function pickAttack(g) {
   const b = g.level.boss, lv = g.level;
   let pool = b.def.attacks.filter((a) => a !== b.last);
+  if (b.truckCd > 0) pool = pool.filter((a) => a !== 'truck');     // LKW nicht dauernd
+  if (!pool.length) pool = b.def.attacks.filter((a) => a !== 'truck');
   if (!pool.length) pool = b.def.attacks.slice();
   const minions = lv.enemies.filter((e) => e.minion && e.alive).length;
   if (minions >= 3) pool = pool.filter((a) => a !== 'summon') || pool;
@@ -879,6 +1023,53 @@ function summon(g) {
   g.h.sound.roar();
 }
 
+function spawnTire(g) {
+  const b = g.level.boss, lv = g.level;
+  const bx = b.x + b.w / 2;
+  g.projectiles.push({
+    kind: 'tire', x: bx + b.facing * (b.w / 2 + 6) - 17, y: lv.groundY - 34, w: 34, h: 34,
+    vx: b.facing * (300 + 45 * b.enraged), vy: 0, grav: 0, life: 6
+  });
+  g.h.sound.slash();
+}
+
+const truckParts = (tr) => {                 // Koffer (hoch) und Fahrerhaus (niedriger), je nach Fahrtrichtung
+  const T = HUSO_TRUCK;
+  return tr.dir > 0
+    ? [{ off: 0, w: T.boxW, h: T.h }, { off: T.boxW, w: T.cabW, h: T.cabH }]
+    : [{ off: 0, w: T.cabW, h: T.cabH }, { off: T.cabW, w: T.boxW, h: T.h }];
+};
+
+function boardTruck(g) {
+  const b = g.level.boss, lv = g.level, A = lv.arena, T = HUSO_TRUCK, p = g.player;
+  const bx = b.x + b.w / 2, px = p.x + p.w / 2;
+  const dir = Math.sign(px - bx) || -1;
+  const minX = A.x1 + 10, maxX = A.right - T.w + 30;
+  const x = dir > 0 ? b.x : b.x + b.w - T.w;
+  b.truck = { x: Math.max(minX, Math.min(maxX, x)), w: T.w, h: T.h, dir, speed: 0 };
+  b.facing = dir;
+  b.state = 'truckBoard'; b.t = 0; b.pose = 'walk'; b.moving = false;
+  g.h.sparks(bx, lv.groundY - 30, '#e2e8f0', 18);               // Rauchwolke beim Einsteigen
+  g.h.sound.crash();
+}
+
+function truckExhaust(g) {
+  const tr = g.level.boss.truck;
+  return { x: tr.dir > 0 ? tr.x + 134 : tr.x + 66, y: g.level.groundY - 72 };
+}
+
+function leaveTruck(g) {
+  const b = g.level.boss, lv = g.level, A = lv.arena, tr = b.truck;
+  b.truck = null;
+  b.x = tr.dir > 0 ? tr.x + tr.w - b.w - 8 : tr.x + 8;          // steigt auf der Fahrerhaus-Seite aus
+  clampArena(b, A);
+  b.y = lv.groundY - b.h; b.vy = 0; b.onGround = true;
+  b.state = 'stun'; b.t = 0; b.stunT = 1.8; b.pose = 'stun'; b.facing = -tr.dir;
+  b.truckCd = HUSO_TRUCK.cooldown * (b.enraged ? 0.66 : 1);
+  g.h.sparks(b.x + b.w / 2, b.y + b.h * 0.5, '#e2e8f0', 16);
+  g.h.sound.land();
+}
+
 function execute(g) {
   const b = g.level.boss, p = g.player;
   const px = p.x + p.w / 2, bx = b.x + b.w / 2;
@@ -895,6 +1086,14 @@ function execute(g) {
       throwSacks(g); toRecover(b, 0.55, 'smash'); break;
     case 'summon':
       summon(g); toRecover(b, 0.7, 'smash'); break;
+    case 'tire':
+      spawnTire(g);
+      if (b.enraged) b.pendingTire = 0.7;                        // wütend: zweiter Reifen hinterher
+      toRecover(b, 0.55, 'smash'); break;
+    case 'truck':                                                // erst auf die andere Arena-Seite laufen (Anlauf), dann einsteigen
+      b.state = 'truckPrep'; b.t = 0;
+      b.truckTarget = px < (g.level.arena.x1 + g.level.arena.right) / 2 ? g.level.arena.right - b.w - 10 : g.level.arena.x1 + 30;
+      b.last = 'truck'; break;
   }
 }
 
@@ -913,7 +1112,7 @@ function maybeEnrage(g) {
 function hitBoss(g, n = 1) {
   const b = g.level && g.level.boss;
   if (!b || b.hp <= 0) return false;
-  if (b.hitCd > 0 || ['dormant', 'intro', 'dying', 'dead'].includes(b.state)) return false;
+  if (b.hitCd > 0 || ['dormant', 'intro', 'dying', 'dead'].includes(b.state) || TRUCK_STATES.has(b.state)) return false;
   b.hp = Math.max(0, b.hp - n);
   b.flash = 0.14; b.hitCd = 0.12;
   g.h.sound.hitEnemy('rat');
@@ -955,6 +1154,8 @@ function updateBoss(g, dt, now) {
   b.t += dt; b.anim += dt;
   if (b.flash > 0) b.flash -= dt;
   if (b.hitCd > 0) b.hitCd -= dt;
+  if (b.truckCd > 0 && b.state !== 'dormant') b.truckCd -= dt;
+  if (b.pendingTire > 0) { b.pendingTire -= dt; if (b.pendingTire <= 0) spawnTire(g); }
 
   const px = p.x + p.w / 2, bx = b.x + b.w / 2;
   const dir = Math.sign(px - bx) || b.facing;
@@ -1024,6 +1225,54 @@ function updateBoss(g, dt, now) {
       break;
     }
 
+    case 'truckPrep': {
+      b.pose = 'walk'; b.moving = true;
+      const d = Math.sign(b.truckTarget - b.x) || 1;
+      b.facing = d;
+      b.x += d * Math.min(Math.abs(b.truckTarget - b.x), def.speed * 2.6 * spd * dt);
+      clampArena(b, A);
+      if (Math.abs(b.truckTarget - b.x) < 6 || b.t > 2.4) boardTruck(g);
+      break;
+    }
+
+    case 'truckBoard':
+      if (b.t >= 0.45) { b.state = 'truckRev'; b.t = 0; S.honk(); }
+      break;
+
+    case 'truckRev': {                                          // Motor heulen lassen (Vorwarnung)
+      if (Math.random() < dt * 16) { const ex = truckExhaust(g); g.h.sparks(ex.x, ex.y, '#cbd5e1', 2); }
+      if (b.t >= 0.95 * (1 - 0.15 * b.enraged)) { b.state = 'truckDrive'; b.t = 0; b.truck.speed = 0; S.roar(); }
+      break;
+    }
+
+    case 'truckDrive': {
+      const tr = b.truck, T = HUSO_TRUCK;
+      tr.speed = Math.min(T.speed * (1 + 0.1 * b.enraged), tr.speed + T.accel * dt);
+      const oldX = tr.x;
+      tr.x += tr.dir * tr.speed * dt;
+      const minX = A.x1 + 10, maxX = A.right - T.w + 30;
+      let crashed = false;
+      if (tr.x <= minX) { tr.x = minX; crashed = true; } else if (tr.x >= maxX) { tr.x = maxX; crashed = true; }
+      // Überfahren: überstrichener Bereich von Koffer und Fahrerhaus (kein Durchtunneln bei niedriger Bildrate)
+      for (const part of truckParts(tr)) {
+        const sx = Math.min(oldX, tr.x) + part.off, sw = Math.abs(tr.x - oldX) + part.w;
+        if (sx < p.x + p.w - 4 && sx + sw > p.x + 4 && lv.groundY - part.h < p.y + p.h - 9 && lv.groundY > p.y + 9) {
+          g.heavyHit(T.damage, tr.dir);
+          break;
+        }
+      }
+      if (Math.random() < 0.6) g.h.grain(tr.dir > 0 ? tr.x : tr.x + tr.w, lv.groundY, lv.grain, 1, 50);
+      if (crashed) {
+        b.state = 'truckCrash'; b.t = 0; g.shake = 0.6; S.crash();
+        g.h.sparks(tr.dir > 0 ? tr.x + tr.w : tr.x, lv.groundY - 30, '#fde047', 14);
+      }
+      break;
+    }
+
+    case 'truckCrash':
+      if (b.t >= 0.6) leaveTruck(g);
+      break;
+
     case 'stun':
       b.pose = 'stun';
       if (b.t >= b.stunT) toWalk(b);
@@ -1043,7 +1292,7 @@ function updateBoss(g, dt, now) {
   }
 
   // Berührung mit dem Spieler: von oben draufspringen = Treffer, sonst Schaden
-  if (b.state !== 'intro' && overlap(p, b, 6)) {
+  if (b.state !== 'intro' && !TRUCK_STATES.has(b.state) && overlap(p, b, 6)) {
     const stomp = p.vy > 40 && p.y + p.h - p.vy * dt <= b.y + 22;
     if (stomp) {
       if (hitBoss(g, 1)) p.vy = -380;
@@ -1064,16 +1313,16 @@ function updateProjectiles(g, dt) {
     if (q.kind === 'sack' && q.y + q.h >= lv.groundY) {
       dead = true; g.h.grain(q.x + q.w / 2, lv.groundY, lv.grain, 8, 80);
     }
-    if (q.kind === 'wave' && A && (q.x + q.w < A.x1 - 40 || q.x > lv.worldW)) dead = true;
+    if ((q.kind === 'wave' || q.kind === 'tire') && A && (q.x + q.w < A.x1 - 40 || q.x > lv.worldW)) dead = true;
     if (!dead && overlap(q, p, 3)) {
-      g.damagePlayer(q.x + q.w / 2, q.kind === 'wave' ? 'Schockwelle' : 'Getreidesack');
+      g.damagePlayer(q.x + q.w / 2, q.kind === 'wave' ? 'Schockwelle' : q.kind === 'tire' ? 'Reifen' : 'Getreidesack');
       if (q.kind === 'sack') dead = true;
     }
     if (dead) { q.dead = true; g.projectiles.splice(i, 1); }
   }
 }
 
-return { makeBoss, hitBoss, updateBoss, updateProjectiles };
+return { TRUCK_STATES, makeBoss, hitBoss, updateBoss, updateProjectiles };
 })();
 
 // ===== src/levels.js =====
@@ -1753,6 +2002,21 @@ class GameLogic {
     else this.h.toast(`Level ${lv}/50 • ${armorNote || 'Boden: ' + this.level.grain.name}`, armorNote ? 4200 : 3600);
   }
 
+  /** Schwerer, nicht blockbarer Treffer (Tesla, Huso-LKW): n Herzen, zuerst blaue. dir = Rückstoß-Richtung. */
+  heavyHit(n, dir = -1) {
+    const p = this.player;
+    if (p.invuln > 0 || this.paused) return false;
+    let dead = false;
+    for (let i = 0; i < n && !dead; i++) dead = this.loseHeart();
+    p.invuln = 1.5; p.vx = dir * 260; p.vy = -320; p.onGround = false;
+    this.shake = 0.6;
+    this.h.sound.hurt();
+    this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
+    this.h.hud();
+    if (dead) this.triggerGameOver();
+    return true;
+  }
+
   // ------------------------------------------------- Monster-Schaden & Rüstung
   /** Schaden an einem Monster. Zuerst geht die Rüstung kaputt (solange hp > baseHp). true = besiegt. */
   damageEnemy(e, n = 1) {
@@ -1866,14 +2130,7 @@ class GameLogic {
     // Spieler: 5 Herzen Schaden – außer man springt über den Wagen
     if (!t.hit.has(p) && p.invuln <= 0 && hits(p, 4, 9)) {      // 9 px Sprung-Toleranz über dem Dach
       t.hit.add(p);
-      let dead = false;
-      for (let i = 0; i < CHEF.damage && !dead; i++) dead = this.loseHeart();   // zuerst blaue, dann rote Herzen
-      p.invuln = 1.5; p.vx = -260; p.vy = -320; p.onGround = false;
-      this.shake = 0.6;
-      this.h.sound.hurt();
-      this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
-      this.h.hud();
-      if (dead) this.triggerGameOver();
+      this.heavyHit(CHEF.damage, -1);
     }
 
     // links aus dem Bild gefahren -> verschwindet
@@ -2414,7 +2671,7 @@ const { STAGE_H, GRAINS, hex } = __m["src/config.js"];
 const { GameLogic } = __m["src/logic.js"];
 const { SoundEngine } = __m["src/audio.js"];
 const { bindKeyboard } = __m["src/input.js"];
-const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
+const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
 
 const TAU = Math.PI * 2;
 
@@ -2513,6 +2770,7 @@ class GameScene extends Phaser.Scene {
     this.projSprites.clear();
     this.barrier = null;
     if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
+    if (this.bossTruck) { this.bossTruck.destroy(); this.bossTruck = null; }
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -2700,7 +2958,7 @@ class GameScene extends Phaser.Scene {
     const bs = lv.boss;
     if (bs && bs.sprite) {
       const sp = bs.sprite;
-      if (bs.state === 'dormant' || bs.state === 'dead') sp.setVisible(false);
+      if (bs.state === 'dormant' || bs.state === 'dead' || bs.truck) sp.setVisible(false);      // im LKW: nur der LKW ist zu sehen
       else {
         sp.setVisible(true);
         const key = bs.pose === 'walk'
@@ -2715,6 +2973,19 @@ class GameScene extends Phaser.Scene {
         else sp.clearTint();
         sp.setAlpha(bs.state === 'dying' ? 0.5 + 0.5 * Math.abs(Math.sin(now * 20)) : 1);
       }
+    }
+    // Husos LKW (nur während des LKW-Angriffs)
+    if (bs && bs.truck) {
+      const tr = bs.truck;
+      if (!this.bossTruck) this.bossTruck = this.add.image(0, 0, 'huso_truck_r').setOrigin(0, 0).setDepth(16);
+      const key = tr.dir > 0 ? 'huso_truck_r' : 'huso_truck_l';
+      if (this.bossTruck.texture.key !== key) this.bossTruck.setTexture(key);
+      const shake = bs.state === 'truckRev' ? (Math.random() - 0.5) * 2.6 : bs.state === 'truckCrash' ? (Math.random() - 0.5) * 5 : 0;
+      this.bossTruck.setPosition(tr.x - TRUCK_TEX.offX, lv.groundY - TRUCK_TEX.offY + shake);
+      if (bs.state === 'truckRev') this.bossTruck.setTint(Math.floor(now * 16) % 2 ? 0xfffbe6 : 0xffffff);   // Lichthupe (dezent, LKW bleibt weiß)
+      else this.bossTruck.clearTint();
+    } else if (this.bossTruck) {
+      this.bossTruck.destroy(); this.bossTruck = null;
     }
     if (this.barrier) this.barrier.setVisible(L.fightLocked);
 
@@ -2735,11 +3006,12 @@ class GameScene extends Phaser.Scene {
     for (const q of L.projectiles) {
       let sp = this.projSprites.get(q);
       if (!sp) {
-        sp = this.add.image(0, 0, q.kind === 'sack' ? 'proj_sack' : 'proj_wave').setDepth(17);
+        sp = this.add.image(0, 0, q.kind === 'sack' ? 'proj_sack' : q.kind === 'tire' ? 'proj_tire' : 'proj_wave').setDepth(17);
         if (q.kind === 'wave') sp.setOrigin(0.5, 1).setFlipX(q.vx < 0);
         this.projSprites.set(q, sp);
       }
       if (q.kind === 'sack') { sp.setPosition(q.x + q.w / 2, q.y + q.h / 2); sp.rotation += dt * 9; }
+      else if (q.kind === 'tire') { sp.setPosition(q.x + q.w / 2, q.y + q.h / 2); sp.rotation += (q.vx * dt) / 17; }   // rollt
       else sp.setPosition(q.x + q.w / 2, q.y + q.h + 2);
     }
     for (const [q, sp] of this.projSprites) {

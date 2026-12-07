@@ -401,7 +401,8 @@ export const BOSS_TEX = { w: 200, h: 180, ox: 100, oy: 160 };
 export const BOSS_POSES = ['windup', 'charge', 'jump', 'smash', 'stun'];
 
 const BOSS_LOOKS = {
-  1: { body: '#b91c1c', trim: '#fbbf24', legs: '#1e3a8a', skin: '#fcd34d', hat: 'cap',    hatColor: '#7f1d1d', weapon: 'fork' },
+  // Huso: LKW-Fahrer – graue Haare, Schnurrbart, dicker Bauch, orange Warnweste, Schraubenschlüssel
+  1: { body: '#2563eb', trim: '#fbbf24', legs: '#374151', skin: '#e8b88a', hat: 'grey',   hatColor: '#cbd5e1', weapon: 'wrench', belly: true, vest: '#f97316', brow: '#9ca3af' },
   2: { body: '#1d4ed8', trim: '#e5e7eb', legs: '#1f2937', skin: '#e8b88a', hat: 'helmet', hatColor: '#94a3b8', weapon: 'hammer' },
   3: { body: '#15803d', trim: '#fde047', legs: '#3f2b1a', skin: '#f1c58f', hat: 'hood',   hatColor: '#14532d', weapon: 'sack' },
   4: { body: '#7e22ce', trim: '#fbbf24', legs: '#1f1633', skin: '#d9a273', hat: 'horns',  hatColor: '#cbd5e1', weapon: 'axe' },
@@ -410,9 +411,13 @@ const BOSS_LOOKS = {
 
 function bossWeapon(c, kind, hx, hy, ang) {
   c.save(); c.translate(hx, hy); c.rotate(ang); c.lineCap = 'round';
-  c.strokeStyle = '#78350f'; c.lineWidth = 5;
+  c.strokeStyle = kind === 'wrench' ? '#94a3b8' : '#78350f'; c.lineWidth = kind === 'wrench' ? 6 : 5;
   c.beginPath(); c.moveTo(-8, 0); c.lineTo(kind === 'sword' ? 6 : 46, 0); c.stroke();
-  if (kind === 'fork') {
+  if (kind === 'wrench') {
+    c.fillStyle = '#cbd5e1'; c.strokeStyle = '#475569'; c.lineWidth = 2;
+    c.beginPath(); c.arc(54, 0, 11, 0, TAU); c.fill(); c.stroke();
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.fillRect(56, -4.5, 16, 9); c.restore();   // Maul
+  } else if (kind === 'fork') {
     c.strokeStyle = '#cbd5e1'; c.lineWidth = 3;
     c.beginPath(); c.moveTo(44, -9); c.lineTo(44, 9); c.moveTo(44, -9); c.lineTo(66, -9);
     c.moveTo(44, 0); c.lineTo(70, 0); c.moveTo(44, 9); c.lineTo(66, 9); c.stroke();
@@ -474,9 +479,22 @@ function drawBoss(c, look, scale, pose, frame) {
 
   // Torso & Gürtel
   c.fillStyle = look.body; c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 2;
-  c.beginPath(); c.roundRect(-25, -66 + sq, 50, 44, 11); c.fill(); c.stroke();
-  c.fillStyle = look.trim; c.fillRect(-25, -36 + sq, 50, 6);
-  c.fillRect(-4, -38 + sq, 8, 10);
+  if (look.belly) {
+    c.beginPath(); c.roundRect(-27, -66 + sq, 54, 40, 12); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(14, -40 + sq, 27, 22, 0, 0, TAU); c.fill(); c.stroke();          // Bauch ragt nach vorn
+    c.fillStyle = look.vest; c.strokeStyle = 'rgba(0,0,0,0.35)';                                // Warnweste
+    c.beginPath(); c.roundRect(-24, -64 + sq, 48, 36, 10); c.fill();
+    c.beginPath(); c.ellipse(14, -40 + sq, 24, 19, 0, 0, TAU); c.fill();
+    c.save();                                                                                    // Reflexstreifen
+    c.beginPath(); c.roundRect(-24, -64 + sq, 48, 36, 10); c.ellipse(14, -40 + sq, 24, 19, 0, 0, TAU); c.clip();
+    c.fillStyle = '#e5e7eb'; c.fillRect(-26, -54 + sq, 70, 4); c.fillRect(-26, -42 + sq, 70, 4);
+    c.restore();
+    c.fillStyle = '#111827'; c.fillRect(-25, -28 + sq, 50, 4);                                   // Gürtel unter dem Bauch
+  } else {
+    c.beginPath(); c.roundRect(-25, -66 + sq, 50, 44, 11); c.fill(); c.stroke();
+    c.fillStyle = look.trim; c.fillRect(-25, -36 + sq, 50, 6);
+    c.fillRect(-4, -38 + sq, 8, 10);
+  }
 
   // Kopf
   const hy = -78 + sq + (pose === 'stun' ? 3 : 0);
@@ -491,6 +509,9 @@ function drawBoss(c, look, scale, pose, frame) {
   } else if (look.hat === 'helmet') {
     c.beginPath(); c.arc(0, hy - 1, 17, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
     c.fillRect(-2, hy - 16, 4, 20);
+  } else if (look.hat === 'grey') {
+    c.beginPath(); c.arc(0, hy - 1, 16.5, Math.PI * 0.92, Math.PI * 2.08); c.closePath(); c.fill(); c.stroke();   // graue Haare
+    c.fillRect(-16, hy - 3, 5, 9); c.fillRect(11, hy - 3, 5, 9);                                              // Koteletten
   } else if (look.hat === 'hood') {
     c.beginPath(); c.arc(0, hy, 19, Math.PI * 0.9, Math.PI * 2.1); c.closePath(); c.fill(); c.stroke();
   } else if (look.hat === 'horns') {
@@ -510,8 +531,11 @@ function drawBoss(c, look, scale, pose, frame) {
   c.beginPath(); c.arc(-6, hy + 1, 3.6, 0, TAU); c.arc(6, hy + 1, 3.6, 0, TAU); c.fill();
   c.fillStyle = look.cape || angry ? '#dc2626' : '#111827';
   c.beginPath(); c.arc(-5, hy + 1, 1.9, 0, TAU); c.arc(7, hy + 1, 1.9, 0, TAU); c.fill();
-  c.strokeStyle = '#111827'; c.lineWidth = 2.2;
+  c.strokeStyle = look.brow || '#111827'; c.lineWidth = 2.2;
   c.beginPath(); c.moveTo(-11, hy - 6); c.lineTo(-2, hy - 2); c.moveTo(11, hy - 6); c.lineTo(2, hy - 2); c.stroke();
+  if (look.hat === 'grey') {                                                  // grauer Schnurrbart
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(0, hy + 5, 7, 2.6, 0, 0, TAU); c.fill();
+  }
   c.beginPath();
   if (pose === 'stun') { c.moveTo(-4, hy + 9); c.quadraticCurveTo(0, hy + 5, 4, hy + 9); }
   else { c.moveTo(-5, hy + 8); c.lineTo(5, hy + 8); }
@@ -561,11 +585,113 @@ function makeBossTextures(scene) {
   });
 }
 
+
+// ------------------------------------------------------------ Husos LKW
+// Texturgröße 240x110, Boden bei y = 100, LKW-Körper bei x 20..220 (Trefferbox 200 x 66).
+// Zwei Varianten, damit die Schrift in beide Fahrtrichtungen lesbar bleibt: huso_truck_r / huso_truck_l.
+export const TRUCK_TEX = { w: 240, h: 110, offX: 20, offY: 100 };
+
+function drawHusoTruckBody(c) {                    // Blick nach rechts (Fahrerhaus vorn rechts)
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(120, 100, 106, 5, 0, 0, TAU); c.fill();   // Schatten
+  c.fillStyle = '#374151'; c.fillRect(24, 84, 194, 8);                                                    // Chassis
+
+  // Koffer-Aufbau (weiß)
+  const gb = c.createLinearGradient(0, 34, 0, 86); gb.addColorStop(0, '#ffffff'); gb.addColorStop(1, '#d1d5db');
+  c.fillStyle = gb; c.strokeStyle = '#64748b'; c.lineWidth = 2;
+  c.beginPath(); c.roundRect(20, 34, 138, 52, [6, 4, 2, 2]); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(148,163,184,0.55)'; c.lineWidth = 1;
+  for (let x = 43; x < 158; x += 23) { c.beginPath(); c.moveTo(x, 36); c.lineTo(x, 84); c.stroke(); }     // Sicken
+  c.fillStyle = '#1d4ed8'; c.fillRect(21, 64, 136, 4.5);                                                  // Firmenfarben
+  c.fillStyle = '#dc2626'; c.fillRect(21, 69.5, 136, 2.5);
+
+  // Fahrerhaus (weiß)
+  const gc = c.createLinearGradient(0, 46, 0, 86); gc.addColorStop(0, '#ffffff'); gc.addColorStop(1, '#cbd5e1');
+  c.fillStyle = gc; c.strokeStyle = '#64748b'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(158, 86); c.lineTo(158, 52); c.quadraticCurveTo(160, 46, 170, 46); c.lineTo(196, 46);
+  c.lineTo(214, 62); c.lineTo(220, 66); c.lineTo(220, 86); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(164, 52); c.lineTo(194, 52); c.lineTo(208, 65); c.lineTo(164, 65); c.closePath();
+  c.fillStyle = '#1e3a8a'; c.fill(); c.strokeStyle = '#475569'; c.lineWidth = 1.5; c.stroke();
+  c.strokeStyle = 'rgba(191,219,254,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(168, 63); c.lineTo(176, 54); c.stroke();
+  c.strokeStyle = '#94a3b8'; c.lineWidth = 1; c.beginPath(); c.moveTo(184, 66); c.lineTo(184, 85); c.stroke();   // Tür
+  c.fillStyle = '#94a3b8'; c.fillRect(186, 70, 7, 2.5);                                                          // Griff
+
+  // Huso am Steuer (blickt nach vorn, graue Haare, Schnurrbart)
+  c.save(); c.beginPath(); c.moveTo(164, 52); c.lineTo(194, 52); c.lineTo(208, 65); c.lineTo(164, 65); c.closePath(); c.clip();
+  c.fillStyle = '#f97316'; c.beginPath(); c.arc(176, 70, 11, Math.PI, 0); c.fill();                    // Warnweste
+  c.fillStyle = '#e8b88a'; c.beginPath(); c.arc(180, 58.5, 6.5, 0, TAU); c.fill();                      // Gesicht
+  c.fillStyle = '#cbd5e1'; c.beginPath(); c.arc(179, 56.5, 7, Math.PI * 0.95, Math.PI * 2.05); c.closePath(); c.fill();   // graue Haare
+  c.fillStyle = '#d1d5db'; c.beginPath(); c.ellipse(184, 61.5, 3.2, 1.3, 0, 0, TAU); c.fill();           // Schnurrbart
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(183, 58, 1, 0, TAU); c.fill();
+  c.strokeStyle = '#9ca3af'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(181, 55.6); c.lineTo(185.5, 56.6); c.stroke();
+  c.restore();
+
+  // Scheinwerfer, Kühlergrill, Stoßstange
+  const hl = c.createRadialGradient(219, 74, 1, 219, 74, 13); hl.addColorStop(0, 'rgba(254,249,195,0.95)'); hl.addColorStop(1, 'rgba(254,249,195,0)');
+  c.fillStyle = hl; c.beginPath(); c.arc(219, 74, 13, 0, TAU); c.fill();
+  c.fillStyle = '#fef9c3'; c.fillRect(215, 71, 5, 7);
+  c.fillStyle = '#374151'; c.fillRect(210, 80, 11, 8);
+  c.fillStyle = '#ef4444'; c.fillRect(20, 48, 3, 11);                                                    // Rücklicht
+  c.fillStyle = '#374151'; c.fillRect(14, 84, 9, 8);                                                     // Heckstoßstange
+
+  // Auspuff hinter dem Fahrerhaus
+  c.fillStyle = '#cbd5e1'; c.strokeStyle = '#64748b'; c.lineWidth = 1.2; c.fillRect(151, 28, 6, 26); c.strokeRect(151, 28, 6, 26);
+
+  // Kennzeichen (Form; Text folgt im zweiten Durchgang, damit er nicht gespiegelt wird)
+  c.fillStyle = '#f8fafc'; c.strokeStyle = '#111827'; c.lineWidth = 1.5;
+  c.beginPath(); c.roundRect(96, 73, 52, 12.5, 2); c.fill(); c.stroke();
+  c.fillStyle = '#1d4ed8'; c.beginPath(); c.roundRect(96, 73, 8, 12.5, [2, 0, 0, 2]); c.fill();
+  c.fillStyle = '#fde047';
+  for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU; c.beginPath(); c.arc(100 + Math.cos(a) * 2.4, 79.25 + Math.sin(a) * 2.4, 0.6, 0, TAU); c.fill(); }
+
+  // Räder (zwei hinten, eins vorn)
+  for (const wx of [48, 72, 190]) {
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(wx, 87, 15, 0, TAU); c.fill();
+    c.fillStyle = '#0b0f1a'; c.beginPath(); c.arc(wx, 87, 13, 0, TAU); c.fill();
+    c.fillStyle = '#d1d5db'; c.beginPath(); c.arc(wx, 87, 7.5, 0, TAU); c.fill();
+    c.strokeStyle = '#6b7280'; c.lineWidth = 1.3;
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; c.beginPath(); c.moveTo(wx, 87); c.lineTo(wx + Math.cos(a) * 7, 87 + Math.sin(a) * 7); c.stroke(); }
+    c.fillStyle = '#6b7280'; c.beginPath(); c.arc(wx, 87, 2.4, 0, TAU); c.fill();
+  }
+}
+
+function drawHusoTruckText(c, facing) {            // Schrift immer lesbar (nicht gespiegelt)
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  const mx = (x) => (facing > 0 ? x : TRUCK_TEX.w - x);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#1e3a8a'; c.font = `bold 15px ${font}`; c.fillText('Huso Islamovic', mx(89), 44.5);
+  c.fillStyle = '#b91c1c'; c.font = `bold 14px ${font}`; c.fillText('Transporte', mx(89), 58);
+  const plate = 'EU 797 BX';                                                   // Kennzeichen am Heck
+  let fs = 9; c.font = `bold ${fs}px ${font}`;
+  while (c.measureText(plate).width > 40 && fs > 5.5) { fs -= 0.5; c.font = `bold ${fs}px ${font}`; }
+  c.fillStyle = '#111827'; c.fillText(plate, mx(126.5), 79.6);
+}
+
+function makeHusoTruck(scene) {
+  make(scene, 'huso_truck_r', TRUCK_TEX.w, TRUCK_TEX.h, (c) => { drawHusoTruckBody(c); drawHusoTruckText(c, 1); });
+  make(scene, 'huso_truck_l', TRUCK_TEX.w, TRUCK_TEX.h, (c) => {
+    c.save(); c.translate(TRUCK_TEX.w, 0); c.scale(-1, 1); drawHusoTruckBody(c); c.restore();
+    drawHusoTruckText(c, -1);
+  });
+  make(scene, 'proj_tire', 34, 34, (c) => {
+    c.translate(17, 17);
+    c.fillStyle = '#111827'; c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.fill();
+    c.strokeStyle = '#374151'; c.lineWidth = 2;
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; c.beginPath(); c.moveTo(Math.cos(a) * 13, Math.sin(a) * 13); c.lineTo(Math.cos(a) * 16, Math.sin(a) * 16); c.stroke(); }
+    c.fillStyle = '#9ca3af'; c.beginPath(); c.arc(0, 0, 8, 0, TAU); c.fill();
+    c.strokeStyle = '#4b5563'; c.lineWidth = 1.5;
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 8, Math.sin(a) * 8); c.stroke(); }
+    c.fillStyle = '#374151'; c.beginPath(); c.arc(0, 0, 2.5, 0, TAU); c.fill();
+  });
+}
+
 export function generateAllTextures(scene) {
   makePlayerFrames(scene);
   makeEnemyFrames(scene);
   makeWorld(scene);
   makeObjects(scene);
   makeBossTextures(scene);
+  makeHusoTruck(scene);
   make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }

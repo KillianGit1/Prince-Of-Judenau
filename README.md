@@ -93,16 +93,17 @@ Am Ende von Level **10, 20, 30, 40** wartet ein Mini-Boss, in **Level 50** der E
 
 | Level | Boss | Leben | Angriffe |
 |---|---|---|---|
-| 10 | Vinko | 16 | Sturmangriff |
-| 20 | Huso | 26 | + Sprung mit Schockwellen |
+| 10 | Huso | 16 | Rammen, rollender LKW-Reifen, **LKW-Überfahrangriff** |
+| 20 | Vinko | 26 | Sturmangriff + Sprung mit Schockwellen |
 | 30 | Petru | 38 | + Sack-Würfe |
 | 40 | Markus | 52 | + ruft Mäuse |
 | 50 | Arni | 75 | alle Angriffe, schnellster Boss, zwei Wutstufen |
 
+- **Huso (Level 10)** ist LKW-Fahrer (graue Haare, Bauch, Warnweste, Schraubenschlüssel). Neben dem Rammen rollt er einen **LKW-Reifen** über den Boden (überspringen) und setzt sich ab und zu in seinen **weißen LKW** („Huso Islamovic Transporte", Kennzeichen EU 797 BX): Er läuft auf die andere Arena-Seite, steigt ein, lässt den Motor aufheulen (Vorwarnung) und rast dann auf dich zu – **überspringen!** Wer überfahren wird, verliert 2 Herzen (nicht blockbar). Im LKW ist er unverwundbar; nach dem Aufprall an der Arena-Wand steigt er betäubt aus, dann kannst du ihn angreifen. Der LKW kommt höchstens alle ca. 9 Sekunden (wütend alle 6) und ist nur kurz im Spiel.
 - **Treffen:** Schwert oder von oben draufspringen (je 1 Leben). Nach einem Sturmangriff gegen die Wand ist der Boss kurz betäubt.
 - **Ausweichen:** Sturmangriffe nach dem roten Aufblinken überspringen, Schockwellen überspringen, Säcke umlaufen.
 - Unter 50 % Leben werden Bosse **wütend** (schneller, kürzere Pausen, bei Wut Doppelsprung); Arni rastet bei 25 % ein zweites Mal aus.
-- Werte (Leben, Tempo, Pausen, Angriffe) stehen gesammelt in `BOSS_DEFS` in `src/config.js`, der Kampfablauf in `src/boss.js`.
+- Werte (Leben, Tempo, Pausen, Angriffe) stehen gesammelt in `BOSS_DEFS` in `src/config.js` (Husos LKW: `HUSO_TRUCK`), der Kampfablauf in `src/boss.js`.
 
 ## Auf dem PC starten (am einfachsten)
 **Doppelklick auf `index.html`** – fertig. Das Spiel läuft direkt im Browser (Chrome, Edge, Firefox, Safari), ohne Server und ohne Installation. Tastatursteuerung siehe oben.

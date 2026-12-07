@@ -2,7 +2,7 @@ import { STAGE_H, GRAINS, hex } from '../config.js';
 import { GameLogic } from '../logic.js';
 import { SoundEngine } from '../audio.js';
 import { bindKeyboard } from '../input.js';
-import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
+import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
 
 const TAU = Math.PI * 2;
 
@@ -101,6 +101,7 @@ export class GameScene extends Phaser.Scene {
     this.projSprites.clear();
     this.barrier = null;
     if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
+    if (this.bossTruck) { this.bossTruck.destroy(); this.bossTruck = null; }
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -288,7 +289,7 @@ export class GameScene extends Phaser.Scene {
     const bs = lv.boss;
     if (bs && bs.sprite) {
       const sp = bs.sprite;
-      if (bs.state === 'dormant' || bs.state === 'dead') sp.setVisible(false);
+      if (bs.state === 'dormant' || bs.state === 'dead' || bs.truck) sp.setVisible(false);      // im LKW: nur der LKW ist zu sehen
       else {
         sp.setVisible(true);
         const key = bs.pose === 'walk'
@@ -303,6 +304,19 @@ export class GameScene extends Phaser.Scene {
         else sp.clearTint();
         sp.setAlpha(bs.state === 'dying' ? 0.5 + 0.5 * Math.abs(Math.sin(now * 20)) : 1);
       }
+    }
+    // Husos LKW (nur während des LKW-Angriffs)
+    if (bs && bs.truck) {
+      const tr = bs.truck;
+      if (!this.bossTruck) this.bossTruck = this.add.image(0, 0, 'huso_truck_r').setOrigin(0, 0).setDepth(16);
+      const key = tr.dir > 0 ? 'huso_truck_r' : 'huso_truck_l';
+      if (this.bossTruck.texture.key !== key) this.bossTruck.setTexture(key);
+      const shake = bs.state === 'truckRev' ? (Math.random() - 0.5) * 2.6 : bs.state === 'truckCrash' ? (Math.random() - 0.5) * 5 : 0;
+      this.bossTruck.setPosition(tr.x - TRUCK_TEX.offX, lv.groundY - TRUCK_TEX.offY + shake);
+      if (bs.state === 'truckRev') this.bossTruck.setTint(Math.floor(now * 16) % 2 ? 0xfffbe6 : 0xffffff);   // Lichthupe (dezent, LKW bleibt weiß)
+      else this.bossTruck.clearTint();
+    } else if (this.bossTruck) {
+      this.bossTruck.destroy(); this.bossTruck = null;
     }
     if (this.barrier) this.barrier.setVisible(L.fightLocked);
 
@@ -323,11 +337,12 @@ export class GameScene extends Phaser.Scene {
     for (const q of L.projectiles) {
       let sp = this.projSprites.get(q);
       if (!sp) {
-        sp = this.add.image(0, 0, q.kind === 'sack' ? 'proj_sack' : 'proj_wave').setDepth(17);
+        sp = this.add.image(0, 0, q.kind === 'sack' ? 'proj_sack' : q.kind === 'tire' ? 'proj_tire' : 'proj_wave').setDepth(17);
         if (q.kind === 'wave') sp.setOrigin(0.5, 1).setFlipX(q.vx < 0);
         this.projSprites.set(q, sp);
       }
       if (q.kind === 'sack') { sp.setPosition(q.x + q.w / 2, q.y + q.h / 2); sp.rotation += dt * 9; }
+      else if (q.kind === 'tire') { sp.setPosition(q.x + q.w / 2, q.y + q.h / 2); sp.rotation += (q.vx * dt) / 17; }   // rollt
       else sp.setPosition(q.x + q.w / 2, q.y + q.h + 2);
     }
     for (const [q, sp] of this.projSprites) {

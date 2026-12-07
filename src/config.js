@@ -96,12 +96,13 @@ export function getGrainForLevel(lv) {
 //   speed   = Laufgeschwindigkeit, charge = Geschwindigkeit beim Sturmangriff
 //   cd      = Pause zwischen Angriffen (Sekunden)
 //   attacks = freigeschaltete Angriffe: charge (Sturmangriff), slam (Sprung + Schockwellen),
-//             throw (Sack-Würfe), summon (ruft Mäuse)
+//             throw (Sack-Würfe), summon (ruft Mäuse),
+//             tire (rollt einen LKW-Reifen), truck (Husos LKW-Überfahrangriff)
 // ---------------------------------------------------------------------------
 export const BOSS_LEVELS = [10, 20, 30, 40, 50];
 export const BOSS_DEFS = {
-  10: { tier: 1, name: 'Vinko',  hp: 16, scale: 1.0,  speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge'] },
-  20: { tier: 2, name: 'Huso',   hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
+  10: { tier: 1, name: 'Huso',   hp: 16, scale: 1.0,  wMul: 1.15, speed: 70,  charge: 310, cd: 2.1,  attacks: ['charge', 'tire', 'truck'] },
+  20: { tier: 2, name: 'Vinko',  hp: 26, scale: 1.08, speed: 84,  charge: 340, cd: 1.9,  attacks: ['charge', 'slam'] },
   30: { tier: 3, name: 'Petru',  hp: 38, scale: 1.16, speed: 98,  charge: 370, cd: 1.6,  attacks: ['charge', 'slam', 'throw'] },
   40: { tier: 4, name: 'Markus', hp: 52, scale: 1.26, speed: 112, charge: 400, cd: 1.4,  attacks: ['charge', 'slam', 'throw', 'summon'] },
   50: { tier: 5, name: 'Arni',   hp: 75, scale: 1.42, speed: 128, charge: 440, cd: 1.15, attacks: ['charge', 'slam', 'throw', 'summon'] }
@@ -117,4 +118,16 @@ export const CHEF = {
   speed: 1250,      // Tempo in px/s (sehr schnell)
   damage: 5,        // Schaden an Spieler (Herzen) und Monstern (HP)
   w: 172, h: 52     // Größe der Trefferbox
+};
+
+// Husos LKW (Level-10-Boss): weißer Koffer-LKW, fährt als Angriff quer durch die Arena.
+export const HUSO_TRUCK = {
+  w: 200, h: 66,        // Trefferbox (Koffer 138 px hoch 66, Fahrerhaus 62 px hoch 54)
+  boxW: 138, cabW: 62, cabH: 54,
+  speed: 760,           // Höchsttempo px/s (schneller = kürzer "überdeckt" er den Spieler = leichter zu überspringen)
+  accel: 1400,
+  damage: 2,            // Herzen bei Überfahren (nicht blockbar)
+  cooldown: 9,          // Sekunden bis der LKW erneut kommen kann (wütend: 6)
+  plate: 'EU 797 BX',
+  lettering: 'Huso Islamovic Transporte'
 };

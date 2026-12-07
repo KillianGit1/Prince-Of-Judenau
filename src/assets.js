@@ -16,6 +16,7 @@
 //               (1=Vinko, 2=Huso, 3=Petru, 4=Markus, 5=Arni; Ankerpunkt = Fußmitte)
 //    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
 //    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
+//    Huso-LKW:  huso_truck_r / huso_truck_l (240x110, Boden bei y=100, Körper bei x 20..220), proj_tire
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================

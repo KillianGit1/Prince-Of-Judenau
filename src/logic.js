@@ -130,6 +130,21 @@ export class GameLogic {
     else this.h.toast(`Level ${lv}/50 • ${armorNote || 'Boden: ' + this.level.grain.name}`, armorNote ? 4200 : 3600);
   }
 
+  /** Schwerer, nicht blockbarer Treffer (Tesla, Huso-LKW): n Herzen, zuerst blaue. dir = Rückstoß-Richtung. */
+  heavyHit(n, dir = -1) {
+    const p = this.player;
+    if (p.invuln > 0 || this.paused) return false;
+    let dead = false;
+    for (let i = 0; i < n && !dead; i++) dead = this.loseHeart();
+    p.invuln = 1.5; p.vx = dir * 260; p.vy = -320; p.onGround = false;
+    this.shake = 0.6;
+    this.h.sound.hurt();
+    this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
+    this.h.hud();
+    if (dead) this.triggerGameOver();
+    return true;
+  }
+
   // ------------------------------------------------- Monster-Schaden & Rüstung
   /** Schaden an einem Monster. Zuerst geht die Rüstung kaputt (solange hp > baseHp). true = besiegt. */
   damageEnemy(e, n = 1) {
@@ -243,14 +258,7 @@ export class GameLogic {
     // Spieler: 5 Herzen Schaden – außer man springt über den Wagen
     if (!t.hit.has(p) && p.invuln <= 0 && hits(p, 4, 9)) {      // 9 px Sprung-Toleranz über dem Dach
       t.hit.add(p);
-      let dead = false;
-      for (let i = 0; i < CHEF.damage && !dead; i++) dead = this.loseHeart();   // zuerst blaue, dann rote Herzen
-      p.invuln = 1.5; p.vx = -260; p.vy = -320; p.onGround = false;
-      this.shake = 0.6;
-      this.h.sound.hurt();
-      this.h.sparks(p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 14);
-      this.h.hud();
-      if (dead) this.triggerGameOver();
+      this.heavyHit(CHEF.damage, -1);
     }
 
     // links aus dem Bild gefahren -> verschwindet

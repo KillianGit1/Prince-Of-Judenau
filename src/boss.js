@@ -1,13 +1,15 @@
 // Boss-Kampf: Arena-Auslöser, Angriffsmuster, Projektile, Schaden & Tod.
 // Reine Logik (kein Phaser). GameScene zeigt boss/projectiles nur an.
-import { BOSS_DEFS } from './config.js';
+import { BOSS_DEFS, HUSO_TRUCK } from './config.js';
 
 const GRAVITY = 1500;
-const WINDUP = { charge: 0.7, slam: 0.55, throw: 0.5, summon: 0.9 };
+const WINDUP = { charge: 0.7, slam: 0.55, throw: 0.5, summon: 0.9, tire: 0.55, truck: 0.7 };
+// Zustände, in denen Huso im LKW sitzt (unverwundbar, Boss-Körper ausgeblendet)
+export const TRUCK_STATES = new Set(['truckBoard', 'truckRev', 'truckDrive', 'truckCrash']);
 
 export function makeBoss(levelNum, arena, groundY) {
   const def = BOSS_DEFS[levelNum];
-  const w = Math.round(56 * def.scale);
+  const w = Math.round(56 * def.scale * (def.wMul || 1));
   const h = Math.round(84 * def.scale);
   return {
     tier: def.tier, name: def.name, def, w, h,
@@ -15,7 +17,7 @@ export function makeBoss(levelNum, arena, groundY) {
     hp: def.hp, maxHp: def.hp,
     state: 'dormant', pose: 'walk', t: 0, anim: 0, cd: 1.2,
     last: null, next: null, flash: 0, hitCd: 0, enraged: 0,
-    onGround: false, chain: 0, shortWindup: false, dashDir: 1, moving: false, recoverT: 0, stunT: 0, landed: false
+    onGround: false, chain: 0, shortWindup: false, truck: null, truckCd: 4, truckTarget: 0, pendingTire: 0, dashDir: 1, moving: false, recoverT: 0, stunT: 0, landed: false
   };
 }
 
@@ -61,6 +63,8 @@ function startFight(g) {
 function pickAttack(g) {
   const b = g.level.boss, lv = g.level;
   let pool = b.def.attacks.filter((a) => a !== b.last);
+  if (b.truckCd > 0) pool = pool.filter((a) => a !== 'truck');     // LKW nicht dauernd
+  if (!pool.length) pool = b.def.attacks.filter((a) => a !== 'truck');
   if (!pool.length) pool = b.def.attacks.slice();
   const minions = lv.enemies.filter((e) => e.minion && e.alive).length;
   if (minions >= 3) pool = pool.filter((a) => a !== 'summon') || pool;
@@ -114,6 +118,53 @@ function summon(g) {
   g.h.sound.roar();
 }
 
+function spawnTire(g) {
+  const b = g.level.boss, lv = g.level;
+  const bx = b.x + b.w / 2;
+  g.projectiles.push({
+    kind: 'tire', x: bx + b.facing * (b.w / 2 + 6) - 17, y: lv.groundY - 34, w: 34, h: 34,
+    vx: b.facing * (300 + 45 * b.enraged), vy: 0, grav: 0, life: 6
+  });
+  g.h.sound.slash();
+}
+
+const truckParts = (tr) => {                 // Koffer (hoch) und Fahrerhaus (niedriger), je nach Fahrtrichtung
+  const T = HUSO_TRUCK;
+  return tr.dir > 0
+    ? [{ off: 0, w: T.boxW, h: T.h }, { off: T.boxW, w: T.cabW, h: T.cabH }]
+    : [{ off: 0, w: T.cabW, h: T.cabH }, { off: T.cabW, w: T.boxW, h: T.h }];
+};
+
+function boardTruck(g) {
+  const b = g.level.boss, lv = g.level, A = lv.arena, T = HUSO_TRUCK, p = g.player;
+  const bx = b.x + b.w / 2, px = p.x + p.w / 2;
+  const dir = Math.sign(px - bx) || -1;
+  const minX = A.x1 + 10, maxX = A.right - T.w + 30;
+  const x = dir > 0 ? b.x : b.x + b.w - T.w;
+  b.truck = { x: Math.max(minX, Math.min(maxX, x)), w: T.w, h: T.h, dir, speed: 0 };
+  b.facing = dir;
+  b.state = 'truckBoard'; b.t = 0; b.pose = 'walk'; b.moving = false;
+  g.h.sparks(bx, lv.groundY - 30, '#e2e8f0', 18);               // Rauchwolke beim Einsteigen
+  g.h.sound.crash();
+}
+
+function truckExhaust(g) {
+  const tr = g.level.boss.truck;
+  return { x: tr.dir > 0 ? tr.x + 134 : tr.x + 66, y: g.level.groundY - 72 };
+}
+
+function leaveTruck(g) {
+  const b = g.level.boss, lv = g.level, A = lv.arena, tr = b.truck;
+  b.truck = null;
+  b.x = tr.dir > 0 ? tr.x + tr.w - b.w - 8 : tr.x + 8;          // steigt auf der Fahrerhaus-Seite aus
+  clampArena(b, A);
+  b.y = lv.groundY - b.h; b.vy = 0; b.onGround = true;
+  b.state = 'stun'; b.t = 0; b.stunT = 1.8; b.pose = 'stun'; b.facing = -tr.dir;
+  b.truckCd = HUSO_TRUCK.cooldown * (b.enraged ? 0.66 : 1);
+  g.h.sparks(b.x + b.w / 2, b.y + b.h * 0.5, '#e2e8f0', 16);
+  g.h.sound.land();
+}
+
 function execute(g) {
   const b = g.level.boss, p = g.player;
   const px = p.x + p.w / 2, bx = b.x + b.w / 2;
@@ -130,6 +181,14 @@ function execute(g) {
       throwSacks(g); toRecover(b, 0.55, 'smash'); break;
     case 'summon':
       summon(g); toRecover(b, 0.7, 'smash'); break;
+    case 'tire':
+      spawnTire(g);
+      if (b.enraged) b.pendingTire = 0.7;                        // wütend: zweiter Reifen hinterher
+      toRecover(b, 0.55, 'smash'); break;
+    case 'truck':                                                // erst auf die andere Arena-Seite laufen (Anlauf), dann einsteigen
+      b.state = 'truckPrep'; b.t = 0;
+      b.truckTarget = px < (g.level.arena.x1 + g.level.arena.right) / 2 ? g.level.arena.right - b.w - 10 : g.level.arena.x1 + 30;
+      b.last = 'truck'; break;
   }
 }
 
@@ -148,7 +207,7 @@ function maybeEnrage(g) {
 export function hitBoss(g, n = 1) {
   const b = g.level && g.level.boss;
   if (!b || b.hp <= 0) return false;
-  if (b.hitCd > 0 || ['dormant', 'intro', 'dying', 'dead'].includes(b.state)) return false;
+  if (b.hitCd > 0 || ['dormant', 'intro', 'dying', 'dead'].includes(b.state) || TRUCK_STATES.has(b.state)) return false;
   b.hp = Math.max(0, b.hp - n);
   b.flash = 0.14; b.hitCd = 0.12;
   g.h.sound.hitEnemy('rat');
@@ -190,6 +249,8 @@ export function updateBoss(g, dt, now) {
   b.t += dt; b.anim += dt;
   if (b.flash > 0) b.flash -= dt;
   if (b.hitCd > 0) b.hitCd -= dt;
+  if (b.truckCd > 0 && b.state !== 'dormant') b.truckCd -= dt;
+  if (b.pendingTire > 0) { b.pendingTire -= dt; if (b.pendingTire <= 0) spawnTire(g); }
 
   const px = p.x + p.w / 2, bx = b.x + b.w / 2;
   const dir = Math.sign(px - bx) || b.facing;
@@ -259,6 +320,54 @@ export function updateBoss(g, dt, now) {
       break;
     }
 
+    case 'truckPrep': {
+      b.pose = 'walk'; b.moving = true;
+      const d = Math.sign(b.truckTarget - b.x) || 1;
+      b.facing = d;
+      b.x += d * Math.min(Math.abs(b.truckTarget - b.x), def.speed * 2.6 * spd * dt);
+      clampArena(b, A);
+      if (Math.abs(b.truckTarget - b.x) < 6 || b.t > 2.4) boardTruck(g);
+      break;
+    }
+
+    case 'truckBoard':
+      if (b.t >= 0.45) { b.state = 'truckRev'; b.t = 0; S.honk(); }
+      break;
+
+    case 'truckRev': {                                          // Motor heulen lassen (Vorwarnung)
+      if (Math.random() < dt * 16) { const ex = truckExhaust(g); g.h.sparks(ex.x, ex.y, '#cbd5e1', 2); }
+      if (b.t >= 0.95 * (1 - 0.15 * b.enraged)) { b.state = 'truckDrive'; b.t = 0; b.truck.speed = 0; S.roar(); }
+      break;
+    }
+
+    case 'truckDrive': {
+      const tr = b.truck, T = HUSO_TRUCK;
+      tr.speed = Math.min(T.speed * (1 + 0.1 * b.enraged), tr.speed + T.accel * dt);
+      const oldX = tr.x;
+      tr.x += tr.dir * tr.speed * dt;
+      const minX = A.x1 + 10, maxX = A.right - T.w + 30;
+      let crashed = false;
+      if (tr.x <= minX) { tr.x = minX; crashed = true; } else if (tr.x >= maxX) { tr.x = maxX; crashed = true; }
+      // Überfahren: überstrichener Bereich von Koffer und Fahrerhaus (kein Durchtunneln bei niedriger Bildrate)
+      for (const part of truckParts(tr)) {
+        const sx = Math.min(oldX, tr.x) + part.off, sw = Math.abs(tr.x - oldX) + part.w;
+        if (sx < p.x + p.w - 4 && sx + sw > p.x + 4 && lv.groundY - part.h < p.y + p.h - 9 && lv.groundY > p.y + 9) {
+          g.heavyHit(T.damage, tr.dir);
+          break;
+        }
+      }
+      if (Math.random() < 0.6) g.h.grain(tr.dir > 0 ? tr.x : tr.x + tr.w, lv.groundY, lv.grain, 1, 50);
+      if (crashed) {
+        b.state = 'truckCrash'; b.t = 0; g.shake = 0.6; S.crash();
+        g.h.sparks(tr.dir > 0 ? tr.x + tr.w : tr.x, lv.groundY - 30, '#fde047', 14);
+      }
+      break;
+    }
+
+    case 'truckCrash':
+      if (b.t >= 0.6) leaveTruck(g);
+      break;
+
     case 'stun':
       b.pose = 'stun';
       if (b.t >= b.stunT) toWalk(b);
@@ -278,7 +387,7 @@ export function updateBoss(g, dt, now) {
   }
 
   // Berührung mit dem Spieler: von oben draufspringen = Treffer, sonst Schaden
-  if (b.state !== 'intro' && overlap(p, b, 6)) {
+  if (b.state !== 'intro' && !TRUCK_STATES.has(b.state) && overlap(p, b, 6)) {
     const stomp = p.vy > 40 && p.y + p.h - p.vy * dt <= b.y + 22;
     if (stomp) {
       if (hitBoss(g, 1)) p.vy = -380;
@@ -299,9 +408,9 @@ export function updateProjectiles(g, dt) {
     if (q.kind === 'sack' && q.y + q.h >= lv.groundY) {
       dead = true; g.h.grain(q.x + q.w / 2, lv.groundY, lv.grain, 8, 80);
     }
-    if (q.kind === 'wave' && A && (q.x + q.w < A.x1 - 40 || q.x > lv.worldW)) dead = true;
+    if ((q.kind === 'wave' || q.kind === 'tire') && A && (q.x + q.w < A.x1 - 40 || q.x > lv.worldW)) dead = true;
     if (!dead && overlap(q, p, 3)) {
-      g.damagePlayer(q.x + q.w / 2, q.kind === 'wave' ? 'Schockwelle' : 'Getreidesack');
+      g.damagePlayer(q.x + q.w / 2, q.kind === 'wave' ? 'Schockwelle' : q.kind === 'tire' ? 'Reifen' : 'Getreidesack');
       if (q.kind === 'sack') dead = true;
     }
     if (dead) { q.dead = true; g.projectiles.splice(i, 1); }
