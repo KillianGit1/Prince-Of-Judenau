@@ -17,6 +17,7 @@
 //    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
 //    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
 //    Huso-LKW:  huso_truck_r / huso_truck_l (240x110, Boden bei y=100, Körper bei x 20..220), proj_tire
+//    Shop:      shop (160x140, Boden bei y=136), rifle (44x16), proj_pellet (18x8), coin = Euro-Münze
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================

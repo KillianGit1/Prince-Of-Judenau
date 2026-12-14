@@ -1,5 +1,5 @@
 // Deterministischer Level-Generator (50 Level) – reine Daten, kein Rendering.
-import { getGrainForLevel, BOSS_DEFS } from './config.js';
+import { getGrainForLevel, BOSS_DEFS, SHOP_LEVELS } from './config.js';
 import { makeBoss } from './boss.js';
 
 function createRng(seed) {
@@ -361,6 +361,7 @@ export function buildLevel(levelNum) {
   const bossDef = BOSS_DEFS[lv];
   let arena = null;
   let boss = null;
+  let shop = null;
   let finalW = worldW;
   if (bossDef) {
     const arenaW = lv === 50 ? 900 : 760;
@@ -372,6 +373,7 @@ export function buildLevel(levelNum) {
     }
     targetX += arenaW;                                          // Tor / Prinzessin wandern ans Arena-Ende
     boss = makeBoss(lv, arena, groundY);
+    if (SHOP_LEVELS.includes(lv)) shop = { x: targetX - 200, active: false };      // Händler erscheint nach dem Bosskampf
   }
 
   // Rüstung: Monster mit mehr HP als in der Ursprungsversion tragen sichtbar eine Rüstung.
@@ -391,6 +393,7 @@ export function buildLevel(levelNum) {
     worldW: finalW,
     arena,
     boss,
+    shop,
     segments,
     obstacles,
     enemies,

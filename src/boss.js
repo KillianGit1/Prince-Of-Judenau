@@ -234,9 +234,12 @@ function finishDeath(g) {
   let tower = false;
   for (const o of lv.obstacles) if (o.tower && !o.destroyed) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
   g.addScore(1000 * b.tier, bx, b.y - 20, true);
+  g.dropCoins(bx, b.y + b.h * 0.4, b.tier);                      // Boss-Beute: Nummer des Bosses = Euro
   g.h.sound.levelClear();
   g.shake = 0.5;
-  g.h.toast(tower ? `${b.name} besiegt! Die Prinzessin erscheint – rette sie!` : `${b.name} besiegt! Das Tor ist offen!`, 4200);
+  if (lv.shop) { lv.shop.active = true; g.h.shopAppear(lv.shop); }
+  g.h.toast(tower ? `${b.name} besiegt! Die Prinzessin erscheint – rette sie!`
+    : lv.shop ? `${b.name} besiegt! Sammle die Münzen – der Händler ist da!` : `${b.name} besiegt! Das Tor ist offen!`, 4600);
   g.h.boss({ visible: false });
   g.save();
   g.h.hud();

@@ -10,6 +10,8 @@ Gebaut mit **Phaser 3**, läuft im Browser sowie auf iOS und Android (als instal
 | Springen | ▲ SPRUNG | W / Pfeil hoch / Leertaste |
 | Blocken (geduckt, pariert Frontalangriffe) | ▼ BLOCK | S / Pfeil runter |
 | Schwert | ⚔ SCHWERT oder Tipp irgendwo auf den Bildschirm | **Mausklick irgendwo im Spiel** (gedrückt halten = Dauerschlag) · J / K / Z / X / Enter |
+| Luftdruckgewehr schießen (nach Kauf) | 🔫-Knopf | **Rechtsklick** (zur Klickseite) · F / L |
+| Händler ansprechen | 🛒-Knopf beim Händler | Händler anklicken · E |
 | Level neu starten | ↻ | R |
 
 Auf Gegner springen (Stomp) oder sie mit dem Schwert treffen. Multi-Touch: Laufen, Springen und Schlagen gleichzeitig.
@@ -21,7 +23,7 @@ Auf Gegner springen (Stomp) oder sie mit dem Schwert treffen. Multi-Touch: Laufe
 - Bei Schaden (Gegner, Grubensturz) geht **zuerst ein blaues**, dann ein rotes Herz verloren. Nach einem Grubensturz startest du an der letzten sicheren Bodenstelle.
 - Sind alle roten Herzen weg: **Game Over** – es gibt nur eine Option: ganz von vorne anfangen (Level 1, 5 rote Herzen, Punkte 0).
 - Herzen und Schilde werden ins nächste Level mitgenommen (ohne Auffüllen).
-- Für Punkte (Monster besiegen, Münzen, Herzen, Levelabschluss) erscheint kurz ein „+Punkte"-Popup an der Stelle.
+- Für Punkte (Monster besiegen, Herzen, Levelabschluss, Boss) erscheint kurz ein „+Punkte"-Popup an der Stelle.
 
 ## Aufs Handy bringen (Android & iPhone) – in 3 Schritten
 1. **Hochladen:** Auf [github.com](https://github.com) oben rechts **+ → New repository** (Name z. B. `prince-of-judenau`, „Public"), dann **„uploading an existing file"** anklicken und den **gesamten Inhalt des entpackten Ordners** in das Fenster ziehen → unten **Commit changes**.
@@ -87,6 +89,22 @@ In **jedem Level** (auch in Boss-Leveln, dort zur Hälfte mitten im Bosskampf) b
 6. Sobald er links aus dem Bild fährt, verschwindet er.
 
 Die Wahrscheinlichkeit ändert man in `CHEF_CHANCE`, Tempo/Schaden/Warnzeit in `CHEF` (beides in `src/config.js`).
+
+## Geld & Shop
+- **Euro statt Punkte:** Jede eingesammelte **Münze gibt 1 €** (keine Punkte mehr). Der Kontostand steht im HUD (`€ 12`).
+- **Boss-Beute:** Jeder Boss lässt beim Besiegen Münzen fallen – **Huso 1 €, Vinko 2 €, Petru 3 €, Markus 4 €** (Arni 5 €, aber danach gibt es keinen Händler mehr).
+- **Der Händler** erscheint **nach jedem Bosskampf (Level 10, 20, 30, 40)** in der Arena neben dem Tor. Geh zu ihm und tippe auf den 🛒-Knopf (PC: Taste **E** oder den Händler anklicken). Du kannst so oft einkaufen, wie du willst, bevor du durch das Tor gehst.
+- Bis Level 40 kannst du höchstens ca. 160 € einsammeln – man kann **nicht alles** kaufen und muss auswählen.
+
+| Angebot | Wirkung | Preis |
+|---|---|---|
+| 🔫 Luftdruckgewehr | schießt geradeaus (1 Schaden), inkl. 10 Schuss | 25 € |
+| 🎯 Munition (statt Gewehr, wenn du es schon hast) | +10 Schuss, maximal 40 | 6 € |
+| 📏 Schwert: Reichweite | +25 % pro Stufe, 3 Stufen | 15 / 25 / 40 € |
+| ⚔️ Schwert: Schaden | +1 Schaden pro Schlag, 2 Stufen | 30 / 55 € |
+| 👟 Sprungschuhe | +12 % Sprunghöhe pro Stufe, 2 Stufen | 20 / 35 € |
+
+Geld, Munition und Upgrades gelten **pro Run** (Game Over oder „Von vorne anfangen" setzt alles zurück). Beim Level-Neustart (↻/R) werden Geld und Käufe auf den Stand vom Levelbeginn zurückgesetzt, damit man Münzen nicht durch Neustarten farmen kann. Preise und Werte stehen in `SHOP` in `src/config.js`.
 
 ## Bosse
 Am Ende von Level **10, 20, 30, 40** wartet ein Mini-Boss, in **Level 50** der End-Boss. Betrittst du die Arena am Levelende, erscheint der Boss, hinter dir wird abgesperrt (kein Zurück) und oben erscheint seine **Lebensleiste**. Das Tor (bzw. in Level 50 Turm und Prinzessin) öffnet sich erst, wenn der Boss besiegt ist. Vor und in der Arena liegen rote Herzen.

@@ -131,3 +131,20 @@ export const HUSO_TRUCK = {
   plate: 'EU 797 BX',
   lettering: 'Huso Islamovic Transporte'
 };
+
+// ---------------------------------------------------------------------------
+// GELD & SHOP: Münzen geben 1 Euro (keine Punkte). Bosse lassen beim Tod Münzen fallen:
+// Boss-Nummer = Anzahl Euro (Huso 1, Vinko 2, Petru 3, Markus 4, Arni 5).
+// Der Händler steht nach den Bosskämpfen in Level 10/20/30/40 in der Arena (nach Arni endet das Spiel).
+// Insgesamt sind bis Level 40 höchstens ca. 160 € einsammelbar – man kann nicht alles kaufen.
+// ---------------------------------------------------------------------------
+export const SHOP_LEVELS = [10, 20, 30, 40];
+export const SWORD_REACH = 54;                 // Grundreichweite des Schwerts in px
+export const SHOP = {
+  rifle: { icon: '🔫', name: 'Luftdruckgewehr',    desc: 'Schießt geradeaus (Taste F / 🔫-Knopf / Rechtsklick). Inkl. 10 Schuss.', price: 25, ammo: 10 },
+  ammo:  { icon: '🎯', name: 'Munition',           desc: '+10 Schuss für das Luftdruckgewehr (max. 40).', price: 6, pack: 10, max: 40 },
+  reach: { icon: '📏', name: 'Schwert: Reichweite', desc: '+25 % Reichweite pro Stufe.', prices: [15, 25, 40], step: 0.25 },
+  dmg:   { icon: '⚔️', name: 'Schwert: Schaden',   desc: '+1 Schaden pro Schlag pro Stufe.', prices: [30, 55] },
+  shoes: { icon: '👟', name: 'Sprungschuhe',        desc: 'Du springst pro Stufe 12 % höher.', prices: [20, 35], step: 0.12 }
+};
+export const RIFLE = { speed: 950, cooldown: 0.38, damage: 1, range: 0.85 };   // range = Flugzeit in s

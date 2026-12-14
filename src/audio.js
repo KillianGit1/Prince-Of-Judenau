@@ -173,4 +173,18 @@ export class SoundEngine {
     this.tone(900, 300, 0.18, 'triangle', 0.08);
     this.noise(0.12, 0.07, 2500);
   }
+
+  shot() {
+    this.tone(1300, 260, 0.09, 'square', 0.06);
+    this.noise(0.05, 0.06, 3200);
+  }
+
+  empty() {
+    this.tone(180, 150, 0.05, 'square', 0.05);
+  }
+
+  cash() {
+    this.tone(1175, 1175, 0.07, 'triangle', 0.08);
+    this.tone(1568, 1568, 0.16, 'triangle', 0.08, 0.07);
+  }
 }

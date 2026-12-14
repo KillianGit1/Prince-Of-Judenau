@@ -2,7 +2,7 @@ import { STAGE_H, GRAINS, hex } from '../config.js';
 import { GameLogic } from '../logic.js';
 import { SoundEngine } from '../audio.js';
 import { bindKeyboard } from '../input.js';
-import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
+import { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, SHOP_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } from '../textures.js';
 
 const TAU = Math.PI * 2;
 
@@ -17,6 +17,7 @@ export class GameScene extends Phaser.Scene {
     this.silos = [];
     this.camX = 0;
     this.projSprites = new Map();
+    this.bulletSprites = new Map();
     this.dpr = this.registry.get('dpr') || 1;
 
     this.cameras.main.setBackgroundColor('#0b101a');
@@ -33,6 +34,10 @@ export class GameScene extends Phaser.Scene {
       grain: (x, y, g, n, spread) => this.grainBurst(x, y, g, n, spread),
       levelLoaded: () => this.buildWorld(),
       points: (x, y, n, big) => this.pointsPopup(x, y, n, big),
+      money: (x, y, n) => this.moneyPopup(x, y, n),
+      shopAppear: (sh) => this.shopAppearFx(sh),
+      shopNear: (near) => this.game.events.emit('shop:near', near),
+      shopOpen: () => this.game.events.emit('shop:open', this.shopPayload()),
       boss: (d) => this.game.events.emit('boss', d),
       view: () => ({ l: this.camX, r: this.camX + (this.viewW || 1100) }),
       chef: (d) => this.game.events.emit('chef', d),
@@ -47,6 +52,8 @@ export class GameScene extends Phaser.Scene {
     this.playerSprite = this.add.image(0, 0, 'pj_idle_0').setDepth(20)
       .setOrigin(PJ_ORIGIN.x / PJ_ORIGIN.w, PJ_ORIGIN.y / PJ_ORIGIN.h);
 
+    this.rifleSprite = this.add.image(0, 0, 'rifle').setDepth(21).setOrigin(0.15, 0.5).setVisible(false);
+
     // Brücke zur UI
     const ev = this.game.events;
     ev.on('ui:ready', () => { this.emitHud(); });
@@ -54,12 +61,19 @@ export class GameScene extends Phaser.Scene {
     ev.on('ui:reset', () => this.logic.restartLevel());
     ev.on('ui:level', (n) => this.logic.startRun(n));
     ev.on('ui:again', () => this.logic.startRun(1));
+    ev.on('ui:act', (a) => { if (a === 'attack') this.logic.performSlash(); else this.logic.shoot(0); });
+    ev.on('ui:shopReq', () => this.logic.tryOpenShop());
+    ev.on('ui:buy', (id) => {
+      const result = this.logic.buy(id);
+      this.game.events.emit('shop:state', { ...this.shopPayload(), result });
+    });
     ev.on('ui:sound', () => this.sound2.toggle());
     ev.on('ui:unlock', () => this.sound2.unlock());
 
     bindKeyboard({
       onAttack: () => this.logic.performSlash(),
       onReset: () => this.logic.restartLevel(),
+      onInteract: () => this.logic.tryOpenShop(),
       onUnlock: () => this.sound2.unlock()
     });
 
@@ -72,8 +86,19 @@ export class GameScene extends Phaser.Scene {
       const ui = this.scene.get('UI');
       if (ui && ui.isOverUI && ui.isOverUI(p.x / this.dpr, p.y / this.dpr)) return;
       this.sound2.unlock();
+      const L = this.logic, lv = L.level, pl = L.player;
+      const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+      const sh = lv && lv.shop;
+      if (sh && sh.active && Math.abs(wp.x - sh.x) < 80 && wp.y > lv.groundY - 150 && wp.y < lv.groundY + 6) {   // Händler anklicken
+        L.tryOpenShop();
+        return;
+      }
+      if (p.rightButtonDown && p.rightButtonDown()) {                          // Rechtsklick: Luftdruckgewehr zur Klickseite
+        L.shoot(wp.x < pl.x + pl.w / 2 ? -1 : 1);
+        return;
+      }
       this.heldAttack.add(p.id);
-      this.logic.performSlash();
+      L.performSlash();
     });
     this.input.on('pointerup', (p) => this.heldAttack.delete(p.id));
     this.input.on('pointerupoutside', (p) => this.heldAttack.delete(p.id));
@@ -83,11 +108,17 @@ export class GameScene extends Phaser.Scene {
     this.logic.loadLevel(1, false);
   }
 
+  shopPayload() {
+    const l = this.logic;
+    return { money: l.money, ammo: l.ammo, up: { ...l.up }, items: l.shopItems() };
+  }
+
   emitHud() {
     const l = this.logic, p = l.player;
     this.game.events.emit('hud', {
       hp: p.hp, maxHp: p.maxHp, shield: p.shield, level: l.levelNum,
-      grain: l.level ? l.level.grain.name : '', score: Math.floor(l.score)
+      grain: l.level ? l.level.grain.name : '', score: Math.floor(l.score),
+      money: l.money, ammo: l.ammo, up: { ...l.up }
     });
   }
 
@@ -102,6 +133,8 @@ export class GameScene extends Phaser.Scene {
     this.barrier = null;
     if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
     if (this.bossTruck) { this.bossTruck.destroy(); this.bossTruck = null; }
+    for (const sp of this.bulletSprites.values()) sp.destroy();
+    this.bulletSprites.clear();
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -144,6 +177,16 @@ export class GameScene extends Phaser.Scene {
     // Gegner
     for (const e of lv.enemies) {
       e.sprite = add(this.add.image(0, 0, `${e.type}_0`).setDepth(15));
+    }
+
+    // Händlerstand (erscheint nach dem Bosskampf)
+    if (lv.shop) {
+      const sh = lv.shop, zoom = this.cameras.main.zoom || 1;
+      sh.sprite = add(this.add.image(sh.x, lv.groundY, 'shop').setOrigin(0.5, SHOP_TEX.groundY / SHOP_TEX.h).setDepth(4).setVisible(false));
+      sh.bubble = add(this.add.text(sh.x, lv.groundY - 150, '🛒 Händler', {
+        fontFamily: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif", fontSize: '16px', fontStyle: 'bold',
+        color: '#fde68a', stroke: '#1c1002', strokeThickness: 4
+      }).setOrigin(0.5, 1).setDepth(61).setResolution(Math.max(1, zoom)).setVisible(false));
     }
 
     // Boss-Arena: Boss-Sprite (erst sichtbar, wenn der Kampf beginnt) + Absperrung links
@@ -199,6 +242,25 @@ export class GameScene extends Phaser.Scene {
       delay: big ? 700 : 380, duration: big ? 800 : 620, ease: 'Sine.In',
       onComplete: () => t.destroy()
     });
+  }
+
+  moneyPopup(x, y, n) {
+    const zoom = this.cameras.main.zoom || 1;
+    const t = this.add.text(x + (Math.random() - 0.5) * 8, y, `+${n} €`, {
+      fontFamily: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif", fontSize: '17px', fontStyle: 'bold',
+      color: '#86efac', stroke: '#052e16', strokeThickness: 4
+    }).setOrigin(0.5, 1).setDepth(60).setResolution(Math.max(1, zoom)).setScale(0.6);
+    this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y - 42, alpha: 0, delay: 350, duration: 600, ease: 'Sine.In', onComplete: () => t.destroy() });
+  }
+
+  shopAppearFx(sh) {
+    const lv = this.logic.level;
+    this.sparks(sh.x, lv.groundY - 60, '#fde047', 16);
+    if (sh.sprite) {
+      sh.sprite.setScale(0.3);
+      this.tweens.add({ targets: sh.sprite, scaleX: 1, scaleY: 1, duration: 380, ease: 'Back.Out' });
+    }
   }
 
   // -------------------------------------------------------------- Partikel
@@ -266,9 +328,32 @@ export class GameScene extends Phaser.Scene {
 
     // Pickups
     for (const pk of lv.pickups) {
+      if (!pk.sprite && !pk.taken) { pk.sprite = this.add.image(pk.x, pk.y, pk.kind).setDepth(8); this.world.push(pk.sprite); }   // Boss-Münzen
       if (!pk.sprite) continue;
       if (pk.taken) { pk.sprite.setVisible(false); continue; }
-      pk.sprite.y = pk.y + Math.sin(now * 4 + pk.bob) * 4;
+      pk.sprite.x = pk.x;
+      pk.sprite.y = pk.y + (pk.drop && !pk.rest ? 0 : Math.sin(now * 4 + pk.bob) * 4);
+    }
+
+    // Händler: sichtbar sobald der Boss besiegt ist
+    const shop = lv.shop;
+    if (shop && shop.sprite) {
+      shop.sprite.setVisible(shop.active);
+      if (shop.bubble) { shop.bubble.setVisible(shop.active); shop.bubble.y = lv.groundY - 150 + Math.sin(now * 3) * 3; }
+    }
+
+    // Luftdruckgewehr: Overlay am Spieler beim Schuss + Kugeln
+    const rs = this.rifleSprite;
+    if (p.shootTimer > 0) {
+      rs.setVisible(true).setFlipX(p.facing === -1).setPosition(p.x + p.w / 2 + p.facing * 8, p.y + 24 + (p.crouching ? 10 : 0));
+    } else rs.setVisible(false);
+    for (const q of L.bullets) {
+      let sp = this.bulletSprites.get(q);
+      if (!sp) { sp = this.add.image(0, 0, 'proj_pellet').setDepth(18).setFlipX(q.dir < 0); this.bulletSprites.set(q, sp); }
+      sp.setPosition(q.x + (q.dir > 0 ? 3 : 9), q.y + 3);
+    }
+    for (const [q, sp] of this.bulletSprites) {
+      if (!L.bullets.includes(q)) { sp.destroy(); this.bulletSprites.delete(q); }
     }
 
     // Ziel pulsiert
@@ -422,8 +507,9 @@ export class GameScene extends Phaser.Scene {
     for (const sl of this.logic.slashes) {
       g.lineStyle(4, 0xfef08a, sl.life / sl.maxLife);
       g.beginPath();
-      if (sl.facing === 1) g.arc(sl.x - 10, sl.y, 27, -0.7, 0.7);
-      else g.arc(sl.x + 10, sl.y, 27, Math.PI - 0.7, Math.PI + 0.7);
+      const R = 27 * ((sl.reach || 54) / 54);                       // größerer Bogen bei Reichweiten-Upgrade
+      if (sl.facing === 1) g.arc(sl.x - 10, sl.y, R, -0.7, 0.7);
+      else g.arc(sl.x + 10, sl.y, R, Math.PI - 0.7, Math.PI + 0.7);
       g.strokePath();
     }
   }

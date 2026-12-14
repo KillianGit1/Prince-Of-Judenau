@@ -1,6 +1,6 @@
 // Spiellogik OHNE Phaser-Abhängigkeit: Physik, Kampf, Gegner-KI, Fortschritt.
 // Das Rendering (scenes/GameScene.js) liest nur den Zustand und setzt Sprites.
-import { MAX_LEVEL, CHEF, CHEF_CHANCE } from './config.js';
+import { MAX_LEVEL, CHEF, CHEF_CHANCE, SHOP, SWORD_REACH, RIFLE } from './config.js';
 import { buildLevel } from './levels.js';
 import { getInput } from './input.js';
 import { resolveX, resolveY } from './collide.js';
@@ -14,7 +14,8 @@ export class GameLogic {
    */
   constructor(hooks) {
     this.h = Object.assign({
-      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {}
+      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {},
+      money() {}, shopAppear() {}, shopNear() {}, shopOpen() {}
     }, hooks);
     this.chefChance = CHEF_CHANCE;           // 5 % pro Level (zum Testen überschreibbar)
     this.chef = null;
@@ -22,6 +23,11 @@ export class GameLogic {
     const sv = loadSave();
     this.maxUnlocked = sv.maxUnlocked;
     this.score = 0;                          // Punkte zählen pro Run (Start bei 0)
+    this.money = 0;                          // Euro (Münzen), pro Run
+    this.ammo = 0;                           // Munition fürs Luftdruckgewehr
+    this.up = { rifle: 0, reach: 0, dmg: 0, shoes: 0 };   // gekaufte Upgrades (Stufen)
+    this.bullets = [];
+    this.shopNear = false;
     this.runCounter = 1;
     this.run = { id: 1, cleared: 0, valid: true };   // Run = Spielstart bis Game Over/Sieg
     this.levelNum = 1;
@@ -42,7 +48,7 @@ export class GameLogic {
       onGround: false, crouching: false,
       hp, maxHp: 5,                 // rote Herzen (auffüllbar)
       shield, maxShield: 5,         // blaue Herzen (Schild, nicht auffüllbar, geht zuerst verloren)
-      invuln: 0.35, slashTimer: 0, slashCd: 0,
+      invuln: 0.35, slashTimer: 0, slashCd: 0, shootCd: 0, shootTimer: 0,
       stride: 0, stepCd: 0,
       safeX: x, safeY: y            // letzte sichere Bodenposition (für Neustart nach Grubensturz)
     };
@@ -54,6 +60,7 @@ export class GameLogic {
     this.runCounter += 1;
     this.run = { id: this.runCounter, cleared: 0, valid: levelNum === 1 };
     this.score = 0;
+    this.money = 0; this.ammo = 0; this.up = { rifle: 0, reach: 0, dmg: 0, shoes: 0 };
     this.loadLevel(levelNum, false);
   }
 
@@ -98,6 +105,7 @@ export class GameLogic {
     this.loadLevel(this.levelNum, false);
     if (st) {
       this.player.hp = st.hp; this.player.shield = st.shield; this.score = st.score;
+      this.money = st.money; this.ammo = st.ammo; this.up = { ...st.up };
       this.start = st;
       this.h.hud();
     }
@@ -120,7 +128,9 @@ export class GameLogic {
     const hp = keepHp ? this.player.hp : 5;
     const shield = keepHp ? this.player.shield : 0;
     this.player = this.newPlayer(this.level.spawn.x, this.level.spawn.y, hp, shield);
-    this.start = { hp, shield, score: this.score };
+    this.start = { hp, shield, score: this.score, money: this.money, ammo: this.ammo, up: { ...this.up } };
+    this.bullets = [];
+    this.shopNear = false;
     this.save();
     this.h.levelLoaded();
     this.h.hud();
@@ -269,6 +279,18 @@ export class GameLogic {
   }
 
   // ---------------------------------------------------------------- Kampf
+  /** Monster besiegt (Schwert oder Gewehr): Punkte, Effekte. */
+  slayEnemy(e) {
+    e.alive = false;
+    this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
+    this.save();
+    this.h.hud();
+    this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
+  }
+
+  get swordReach() { return SWORD_REACH * (1 + SHOP.reach.step * this.up.reach); }
+  get swordDamage() { return 1 + this.up.dmg; }
+
   performSlash() {
     const p = this.player;
     if (this.paused || p.slashCd > 0) return;
@@ -276,34 +298,142 @@ export class GameLogic {
     p.slashCd = 0.3;
     this.h.sound.slash();
 
-    const reachW = 54, reachH = 44;
+    const reachW = this.swordReach, reachH = 44;
+    const dmg = this.swordDamage;
     const hx = p.facing === 1 ? p.x + p.w - 4 : p.x - reachW + 4;
     const hy = p.y + 4;
     this.slashes.push({
       x: p.facing === 1 ? p.x + p.w + 8 : p.x - 8,
-      y: p.y + p.h * 0.44, facing: p.facing, life: 0.15, maxLife: 0.15
+      y: p.y + p.h * 0.44, facing: p.facing, life: 0.15, maxLife: 0.15, reach: reachW
     });
 
     for (const e of this.level.enemies) {
       if (!e.alive) continue;
       const hit = hx < e.x + e.w && hx + reachW > e.x && hy < e.y + e.h && hy + reachH > e.y;
       if (!hit) continue;
-      const slain = this.damageEnemy(e, 1);
+      const slain = this.damageEnemy(e, dmg);
       e.vx = p.facing * 185;
       e.knock = 0.15;
       if (e.type === 'pigeon') e.vy = -115;
       this.hitStop = 0.032;
-      if (slain) {
-        e.alive = false;
-        this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
-        this.save();
-        this.h.hud();
-        this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
-      }
+      if (slain) this.slayEnemy(e);
     }
 
     const bs = this.level.boss;
-    if (bs && hx < bs.x + bs.w && hx + reachW > bs.x && hy < bs.y + bs.h && hy + reachH > bs.y) hitBoss(this, 1);
+    if (bs && hx < bs.x + bs.w && hx + reachW > bs.x && hy < bs.y + bs.h && hy + reachH > bs.y) hitBoss(this, dmg);
+  }
+
+  // ------------------------------------------------------ Luftdruckgewehr
+  shoot(dir) {
+    const p = this.player;
+    if (this.paused || !this.up.rifle || p.shootCd > 0) return false;
+    if (this.ammo <= 0) {
+      p.shootCd = 0.45;
+      this.h.sound.empty();
+      this.h.toast('Keine Munition! Beim Händler nachkaufen.', 1400);
+      return false;
+    }
+    if (dir) p.facing = dir;
+    const f = p.facing;
+    this.ammo -= 1;
+    p.shootCd = RIFLE.cooldown;
+    p.shootTimer = 0.2;
+    this.bullets.push({ x: p.x + p.w / 2 + f * 22, y: p.y + 20, w: 12, h: 6, vx: f * RIFLE.speed, life: RIFLE.range, dir: f });
+    this.h.sound.shot();
+    this.h.sparks(p.x + p.w / 2 + f * 28, p.y + 23, '#fde68a', 4);
+    this.h.hud();
+    return true;
+  }
+
+  updateBullets(dt) {
+    const lv = this.level;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const q = this.bullets[i];
+      q.x += q.vx * dt;
+      q.life -= dt;
+      let dead = q.life <= 0 || q.x < 0 || q.x > lv.worldW;
+      const hit = (r) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y;
+      if (!dead) {                                                // massive Hindernisse stoppen die Kugel
+        for (const o of lv.obstacles) {
+          if (o.oneWay || o.disabled || !hit(o)) continue;
+          dead = true; this.h.sparks(q.x, q.y, '#cbd5e1', 4); break;
+        }
+      }
+      if (!dead) {
+        for (const e of lv.enemies) {
+          if (!e.alive || !hit(e)) continue;
+          const slain = this.damageEnemy(e, RIFLE.damage);
+          e.vx = q.dir * 120; e.knock = 0.1;
+          if (slain) this.slayEnemy(e);
+          dead = true; break;
+        }
+      }
+      const bs = lv.boss;
+      if (!dead && bs && bs.state !== 'dormant' && bs.state !== 'dead' && !bs.truck && hit(bs)) {
+        if (!hitBoss(this, RIFLE.damage)) this.h.sparks(q.x, q.y, '#cbd5e1', 4);     // Boss gerade unverwundbar
+        dead = true;
+      }
+      if (dead) this.bullets.splice(i, 1);
+    }
+  }
+
+  // ------------------------------------------------------------- Geld & Shop
+  addMoney(n, x, y) {
+    this.money += n;
+    if (x !== undefined) this.h.money(x, y, n);
+    this.h.hud();
+  }
+
+  /** Lässt n Euro-Münzen aus der Position (x,y) herausspringen (Boss-Beute). */
+  dropCoins(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      this.level.pickups.push({
+        kind: 'coin', x, y, r: 11, taken: false, bob: 0, drop: true, rest: false,
+        vx: (i - (n - 1) / 2) * 70 + (Math.random() - 0.5) * 40, vy: -280 - Math.random() * 150, delay: 0.5
+      });
+    }
+  }
+
+  /** Angebot des Händlers für den aktuellen Spielstand. */
+  shopItems() {
+    const items = [];
+    const have = this.money;
+    const mk = (id, extra) => {
+      const base = SHOP[id];
+      const it = { id, icon: base.icon, name: base.name, desc: base.desc, ...extra };
+      it.status = it.status || (have < it.price ? 'poor' : 'ok');
+      return it;
+    };
+    if (!this.up.rifle) items.push(mk('rifle', { price: SHOP.rifle.price }));
+    else items.push(mk('ammo', { price: SHOP.ammo.price, status: this.ammo >= SHOP.ammo.max ? 'full' : undefined, info: `${this.ammo}/${SHOP.ammo.max}` }));
+    for (const id of ['reach', 'dmg', 'shoes']) {
+      const prices = SHOP[id].prices, lvl = this.up[id];
+      items.push(mk(id, { price: prices[Math.min(lvl, prices.length - 1)], level: lvl, max: prices.length, status: lvl >= prices.length ? 'max' : undefined }));
+    }
+    return items;
+  }
+
+  buy(id) {
+    const item = this.shopItems().find((i) => i.id === id);
+    if (!item) return { ok: false, reason: 'unknown' };
+    if (item.status === 'max' || item.status === 'full') return { ok: false, reason: item.status };
+    if (this.money < item.price) return { ok: false, reason: 'poor' };
+    this.money -= item.price;
+    if (id === 'rifle') { this.up.rifle = 1; this.ammo += SHOP.rifle.ammo; }
+    else if (id === 'ammo') this.ammo = Math.min(SHOP.ammo.max, this.ammo + SHOP.ammo.pack);
+    else this.up[id] += 1;
+    this.h.sound.cash();
+    this.h.hud();
+    return { ok: true, item };
+  }
+
+  /** Händler ansprechen (nur in seiner Nähe, nur nach dem Bosskampf). */
+  tryOpenShop() {
+    const sh = this.level && this.level.shop;
+    if (!sh || !sh.active || this.paused) return false;
+    if (!this.shopNear) { this.h.toast('Geh näher zum Händler.', 1400); return false; }
+    this.h.shopOpen();
+    return true;
   }
 
   damagePlayer(fromX, label) {
@@ -358,10 +488,13 @@ export class GameLogic {
     const p = this.player;
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.slashTimer > 0) p.slashTimer = Math.max(0, p.slashTimer - dt);
+    if (p.shootCd > 0) p.shootCd = Math.max(0, p.shootCd - dt);
+    if (p.shootTimer > 0) p.shootTimer = Math.max(0, p.shootTimer - dt);
     if (p.slashCd > 0) p.slashCd = Math.max(0, p.slashCd - dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
 
     if (input.attack) this.performSlash();
+    if (input.shoot) this.shoot(0);
 
     const goLeft = input.left && !input.right;
     const goRight = input.right && !input.left;
@@ -383,7 +516,7 @@ export class GameLogic {
     }
 
     if (input.up && p.onGround) {
-      p.vy = -500 * grain.jumpMult;
+      p.vy = -500 * grain.jumpMult * (1 + SHOP.shoes.step * this.up.shoes);
       p.onGround = false;
       sound.jump();
       this.h.grain(p.x + p.w * 0.5, p.y + p.h, grain, 6, 65);
@@ -454,9 +587,27 @@ export class GameLogic {
       this.h.toast('In den Getreideschacht gefallen — zurück zur letzten sicheren Stelle!');
     }
 
-    // Pickups
+    // Pickups (fallende Boss-Münzen hüpfen erst auf dem Boden aus)
     for (const pk of lv.pickups) {
-      if (pk.taken) continue;
+      if (pk.drop && !pk.rest && !pk.taken) {
+        pk.vy += 900 * dt; pk.x += pk.vx * dt; pk.y += pk.vy * dt;
+        // Münzen bleiben im erreichbaren Bereich der Arena (nicht hinter dem Weltrand, nicht im Turm von Level 50)
+        const A = lv.arena;
+        if (A) {
+          let maxX = Math.min(A.right, lv.worldW - 50);
+          for (const o of lv.obstacles) if (o.tower) maxX = Math.min(maxX, o.baseX - 30);
+          if (!lv.goal.isPrincess) maxX = Math.min(maxX, lv.goal.x - 60);      // nicht am Tor: sonst endet das Level beim Einsammeln
+          const minX = A.x1 + 30;
+          if (pk.x < minX) { pk.x = minX; pk.vx = Math.abs(pk.vx) * 0.5; }
+          else if (pk.x > maxX) { pk.x = maxX; pk.vx = -Math.abs(pk.vx) * 0.5; }
+        }
+        if (pk.y >= lv.groundY - 14) {
+          pk.y = lv.groundY - 14;
+          if (Math.abs(pk.vy) > 140) { pk.vy *= -0.4; pk.vx *= 0.6; } else { pk.rest = true; pk.vx = 0; pk.vy = 0; }
+        }
+      }
+      if (pk.delay > 0) pk.delay -= dt;
+      if (pk.taken || pk.delay > 0) continue;
       const dist = Math.hypot(p.x + p.w * 0.5 - pk.x, p.y + p.h * 0.5 - pk.y);
       if (dist < pk.r + 22) {
         pk.taken = true;
@@ -466,13 +617,20 @@ export class GameLogic {
           this.h.toast(this.heartMessage(this.gainHeart()), 2200);
         } else {
           sound.potion();
-          this.addScore(150, pk.x, pk.y - 14);
+          this.addMoney(1, pk.x, pk.y - 14);                       // Münze = 1 Euro (keine Punkte mehr)
           this.h.grain(pk.x, pk.y, grain, 5, 60);
         }
         this.save();
         this.h.hud();
       }
     }
+
+    // Händler in Reichweite?
+    const sh = lv.shop;
+    const near = Boolean(sh && sh.active && Math.abs(p.x + p.w * 0.5 - sh.x) < 95);
+    if (near !== this.shopNear) { this.shopNear = near; this.h.shopNear(near); }
+
+    this.updateBullets(dt);
 
     // Gegner
     for (const e of lv.enemies) {

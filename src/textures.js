@@ -355,9 +355,12 @@ export function cabTex(scene, w, h, color) {
 
 // ------------------------------------------------------- Sammelobjekte/Ziele
 function makeObjects(scene) {
-  make(scene, 'coin', 24, 24, (c) => {
-    c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(12, 12, 8, 0, TAU); c.fill();
+  make(scene, 'coin', 24, 24, (c) => {                      // Euro-Münze
+    const g = c.createRadialGradient(10, 9, 1, 12, 12, 10); g.addColorStop(0, '#fde68a'); g.addColorStop(1, '#f59e0b');
+    c.fillStyle = g; c.beginPath(); c.arc(12, 12, 9.5, 0, TAU); c.fill();
     c.strokeStyle = '#fffbeb'; c.lineWidth = 1.5; c.stroke();
+    c.strokeStyle = '#b45309'; c.lineWidth = 1; c.beginPath(); c.arc(12, 12, 7, 0, TAU); c.stroke();
+    c.fillStyle = '#92400e'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('€', 12, 12.8);
   });
   make(scene, 'heart', 28, 26, (c) => {
     c.translate(14, 13);
@@ -712,6 +715,82 @@ function makeHusoTruck(scene) {
   });
 }
 
+// ---------------------------------------------------------- Händler & Gewehr
+// Händlerstand 160x140, Boden bei y = 136 (Ankerpunkt: Mitte unten).
+export const SHOP_TEX = { w: 160, h: 140, groundY: 136 };
+
+function drawShop(c) {
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(80, 136, 68, 5, 0, 0, TAU); c.fill();
+
+  // Pfosten + Rückwand
+  c.fillStyle = '#78350f'; c.fillRect(14, 40, 7, 96); c.fillRect(139, 40, 7, 96);
+  c.fillStyle = '#1f2937'; c.fillRect(21, 44, 118, 62);
+  c.fillStyle = '#374151'; c.fillRect(21, 70, 118, 4);                                    // Regalbrett
+  for (const [x, col] of [[28, '#ef4444'], [38, '#3b82f6'], [48, '#22c55e'], [112, '#a855f7'], [122, '#f59e0b']]) {
+    c.fillStyle = col; c.fillRect(x, 58, 7, 12);                                          // Waren im Regal
+  }
+
+  // Händler (hinter dem Tresen): Schürze, Kopf, Hut, Bart
+  c.fillStyle = '#f1f5f9'; c.fillRect(60, 72, 40, 30);                                    // Hemd
+  c.fillStyle = '#15803d'; c.beginPath(); c.roundRect(64, 76, 32, 30, 5); c.fill();       // Schürze
+  c.strokeStyle = '#14532d'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#f0c9a0'; c.beginPath(); c.arc(80, 60, 13, 0, TAU); c.fill();            // Kopf
+  c.fillStyle = '#78350f'; c.beginPath(); c.ellipse(80, 66, 10, 6, 0, 0, TAU); c.fill();  // Bart
+  c.fillStyle = '#f0c9a0'; c.beginPath(); c.ellipse(80, 63, 5, 2.6, 0, 0, TAU); c.fill(); // Mund-Bereich
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.3; c.beginPath(); c.arc(80, 62.6, 3.2, 0.2, Math.PI - 0.2); c.stroke();   // Lächeln
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(74.5, 56, 1.6, 0, TAU); c.arc(85.5, 56, 1.6, 0, TAU); c.fill();       // Augen
+  c.fillStyle = 'rgba(239,68,68,0.35)'; c.beginPath(); c.arc(70, 61, 3, 0, TAU); c.arc(90, 61, 3, 0, TAU); c.fill();  // Wangen
+  c.fillStyle = '#7c2d12'; c.beginPath(); c.ellipse(80, 50, 19, 4.5, 0, 0, TAU); c.fill();                           // Hutkrempe
+  c.beginPath(); c.roundRect(68, 36, 24, 15, [8, 8, 2, 2]); c.fill();                                                  // Hut
+  c.fillStyle = '#fbbf24'; c.fillRect(68, 46, 24, 3.5);                                                                // Hutband
+  c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(90, 44); c.quadraticCurveTo(100, 34, 98, 28); c.quadraticCurveTo(95, 36, 88, 42); c.fill();   // Feder
+
+  // Tresen
+  c.fillStyle = '#a16207'; c.fillRect(12, 102, 136, 34);
+  c.strokeStyle = '#713f12'; c.lineWidth = 1.5;
+  for (const x of [46, 80, 114]) { c.beginPath(); c.moveTo(x, 104); c.lineTo(x, 135); c.stroke(); }
+  c.fillStyle = '#ca8a04'; c.fillRect(8, 95, 144, 9); c.strokeRect(8, 95, 144, 9);
+
+  // Waren auf dem Tresen: Gewehr, Stiefel, Schwert
+  c.fillStyle = '#92400e'; c.fillRect(20, 90, 14, 5);                                    // Gewehr-Schaft
+  c.fillStyle = '#94a3b8'; c.fillRect(32, 91, 26, 3); c.fillStyle = '#cbd5e1'; c.fillRect(34, 94, 18, 2);
+  c.fillStyle = '#7c2d12'; c.beginPath(); c.roundRect(106, 82, 9, 13, [2, 2, 0, 0]); c.fill(); c.fillRect(106, 91, 15, 4);   // Stiefel
+  c.beginPath(); c.roundRect(122, 82, 9, 13, [2, 2, 0, 0]); c.fill(); c.fillRect(122, 91, 15, 4);
+  c.strokeStyle = '#e2e8f0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(66, 94); c.lineTo(100, 84); c.stroke();           // Schwert
+  c.strokeStyle = '#facc15'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(70, 87.5); c.lineTo(72.5, 93); c.stroke();
+
+  // Markise (rot-weiß gestreift, Wellenkante)
+  const n = 10, w = 148 / n;
+  for (let i = 0; i < n; i++) {
+    const x = 6 + i * w; c.fillStyle = i % 2 ? '#f8fafc' : '#dc2626';
+    c.fillRect(x, 22, w, 16); c.beginPath(); c.arc(x + w / 2, 38, w / 2, 0, Math.PI); c.fill();
+  }
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.3; c.strokeRect(6, 22, 148, 16);
+
+  // Schild
+  c.fillStyle = '#78350f'; c.beginPath(); c.roundRect(48, 2, 64, 20, 4); c.fill();
+  c.fillStyle = '#fde68a'; c.font = `bold 14px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SHOP', 80, 12.5);
+}
+
+function makeShopTextures(scene) {
+  make(scene, 'shop', SHOP_TEX.w, SHOP_TEX.h, drawShop);
+  make(scene, 'rifle', 44, 16, (c) => {                         // Gewehr-Overlay (zeigt nach rechts)
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = '#7c2d12'; c.beginPath(); c.moveTo(1, 5); c.lineTo(14, 4); c.lineTo(16, 10); c.lineTo(8, 13); c.lineTo(1, 11); c.closePath(); c.fill();   // Schaft
+    c.fillStyle = '#94a3b8'; c.fillRect(14, 4.5, 28, 3.2);                                                                                                  // Lauf
+    c.fillStyle = '#cbd5e1'; c.fillRect(14, 8.5, 20, 3); c.strokeStyle = '#64748b'; c.lineWidth = 1; c.strokeRect(14, 8.5, 20, 3);                          // Luftzylinder
+    c.fillStyle = '#334155'; c.fillRect(20, 1, 10, 3.2);                                                                                                    // Zielfernrohr
+  });
+  make(scene, 'proj_pellet', 18, 8, (c) => {                    // Kugel mit Leuchtspur (fliegt nach rechts)
+    const g = c.createLinearGradient(0, 0, 18, 0); g.addColorStop(0, 'rgba(253,230,138,0)'); g.addColorStop(1, 'rgba(253,230,138,0.9)');
+    c.fillStyle = g; c.fillRect(0, 2.5, 14, 3);
+    c.fillStyle = '#fef3c7'; c.beginPath(); c.arc(14, 4, 3.2, 0, TAU); c.fill();
+    c.strokeStyle = '#f59e0b'; c.lineWidth = 1; c.stroke();
+  });
+}
+
 export function generateAllTextures(scene) {
   makePlayerFrames(scene);
   makeEnemyFrames(scene);
@@ -719,5 +798,6 @@ export function generateAllTextures(scene) {
   makeObjects(scene);
   makeBossTextures(scene);
   makeHusoTruck(scene);
+  makeShopTextures(scene);
   make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }

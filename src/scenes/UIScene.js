@@ -26,6 +26,9 @@ export class UIScene extends Phaser.Scene {
     this.tBossName = this.txt('', 13, '#fde68a', { stroke: '#1c1002', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(2).setVisible(false);
     this.tLevel = this.txt('', 13, '#fcd34d');
     this.tScore = this.txt('', 12, '#6ee7b7');
+    this.tMoney = this.txt('', 12, '#fde68a');
+    this.shopNear = false;
+    this.shopActive = false;
     this.toast = this.txt('', 13, '#fde68a', { backgroundColor: 'rgba(2,6,23,0.82)', padding: { x: 12, y: 5 } })
       .setOrigin(0.5, 0).setAlpha(0).setDepth(5);
 
@@ -49,25 +52,38 @@ export class UIScene extends Phaser.Scene {
       { act: 'right', label: '▶', sub: 'RECHTS', round: false, fill: 0x0f172a, stroke: 0x64748b, tc: '#ffffff' },
       { act: 'down', label: '▼', sub: 'BLOCK', round: false, fill: 0x0f172a, stroke: 0xf59e0b, tc: '#fcd34d' },
       { act: 'attack', label: '⚔️', sub: 'SCHWERT', round: true, fill: 0xf59e0b, stroke: 0xfde68a, tc: '#0f172a' },
-      { act: 'up', label: '▲', sub: 'SPRUNG', round: true, fill: 0x2563eb, stroke: 0xbae6fd, tc: '#ffffff' }
+      { act: 'up', label: '▲', sub: 'SPRUNG', round: true, fill: 0x2563eb, stroke: 0xbae6fd, tc: '#ffffff' },
+      { act: 'shoot', label: '🔫', sub: 'SCHUSS', round: true, fill: 0x0f766e, stroke: 0x5eead4, tc: '#ffffff', visible: false }
     ];
     for (const b of this.ctl) {
       b.text = this.txt(b.label, 24, b.tc).setOrigin(0.5).setDepth(2);
       b.subText = this.txt(b.sub, 9, b.tc).setOrigin(0.5).setDepth(2);
       b.zone = this.add.zone(0, 0, 10, 10).setInteractive().setDepth(3);
+      if (b.visible === false) { b.text.setVisible(false); b.subText.setVisible(false); b.zone.input.enabled = false; }
       b.zone.on('pointerdown', (p) => {
         this.game.events.emit('ui:unlock');
         this.pressed.set(p.id, b.act);
         this.syncTouch();
+        if (b.act === 'attack' || b.act === 'shoot') this.game.events.emit('ui:act', b.act);   // sofort auslösen (auch bei kurzem Tippen/Ruckeln)
       });
     }
+    // Händler-Knopf: erscheint in der Nähe des Händlers (am PC: Taste E oder Händler anklicken)
+    this.shopBtn = { visible: false, cx: undefined };
+    this.shopBtn.text = this.txt('🛒 HÄNDLER (E)', 14, '#0f172a').setOrigin(0.5).setDepth(2).setVisible(false);
+    this.shopBtn.zone = this.add.zone(0, 0, 10, 10).setInteractive().setDepth(3);
+    this.shopBtn.zone.input.enabled = false;
+    this.shopBtn.zone.on('pointerdown', () => { this.game.events.emit('ui:unlock'); this.game.events.emit('ui:shopReq'); });
+
     this.input.on('pointerup', (p) => this.release(p.id));
     this.input.on('pointerupoutside', (p) => this.release(p.id));
     this.input.on('gameout', () => { this.pressed.clear(); this.syncTouch(); });
 
     // Events vom Spiel
     const ev = this.game.events;
-    ev.on('hud', (h) => { this.hud = h; this.refreshHud(); });
+    ev.on('hud', (h) => { this.hud = h; this.refreshHud(); this.syncGear(); });
+    ev.on('shop:near', (near) => { this.shopNear = near; });
+    ev.on('shop:open', (st) => this.openShop(st));
+    ev.on('shop:state', (st) => this.updateShop(st));
     ev.on('toast', (m, ms) => this.showToast(m, ms));
     ev.on('boss', (d) => {
       if (!d.visible) { this.bossData = null; this.tBossName.setVisible(false); this.drawGfx(); return; }
@@ -130,8 +146,10 @@ export class UIScene extends Phaser.Scene {
   /** Liegt der Punkt (in CSS-Pixeln) auf einem Button oder in einem offenen Menü? Dann kein Klick-Angriff. */
   isOverUI(x, y) {
     if (this.modal) return true;
+    const sb = this.shopBtn;
+    if (sb && sb.visible && Math.abs(x - sb.cx) <= sb.w / 2 + 6 && Math.abs(y - sb.cy) <= sb.h / 2 + 6) return true;
     for (const b of this.ctl) {
-      if (b.cx === undefined) continue;
+      if (b.cx === undefined || b.visible === false) continue;
       const r = b.size / 2 + 8;
       if (Math.abs(x - b.cx) <= r && Math.abs(y - b.cy) <= r) return true;
     }
@@ -158,6 +176,7 @@ export class UIScene extends Phaser.Scene {
     this.tHearts.setPosition(14, 9);
     this.tLevel.setPosition(14, 31);
     this.tScore.setPosition(14, 50);
+    this.tMoney.setPosition(14, 68);
     this.tScore.setVisible(true);
     this.toast.setPosition(cw / 2, 8);
 
@@ -188,6 +207,14 @@ export class UIScene extends Phaser.Scene {
     place(J, cw - m - js / 2, ch - m - js / 2, js);
     place(A, cw - m - js - 12 - s / 2, ch - m - s / 2, s);
     A.text.setFontSize(Math.round(s * 0.34));
+    const S = this.ctl[5], ss = s * 0.82;
+    place(S, A.cx, A.cy - s / 2 - 10 - ss / 2, ss);
+    S.text.setFontSize(Math.round(ss * 0.36));
+
+    // Händler-Knopf (erscheint in Händlernähe)
+    const sb = this.shopBtn;
+    sb.cx = cw / 2; sb.cy = ch - m - 26; sb.w = 168; sb.h = 46;
+    sb.text.setPosition(sb.cx, sb.cy); sb.zone.setPosition(sb.cx, sb.cy).setSize(sb.w + 8, sb.h + 8);
 
     this.refreshHud();
     this.drawGfx();
@@ -201,6 +228,13 @@ export class UIScene extends Phaser.Scene {
     this.tShield.setText('♥'.repeat(h.shield || 0)).setPosition(14 + this.tHearts.width + 6, 9);
     this.tLevel.setText(`LVL ${h.level}/${MAX_LEVEL}  |  ${h.grain}`);
     this.tScore.setText(`${String(h.score).padStart(6, '0')} Pkt`);
+    const up = h.up || {};
+    const gear = [];
+    if (up.rifle) gear.push(`🔫${h.ammo}`);
+    if (up.dmg) gear.push(`⚔+${up.dmg}`);
+    if (up.reach) gear.push(`📏${up.reach}`);
+    if (up.shoes) gear.push(`👟${up.shoes}`);
+    this.tMoney.setText(`€ ${h.money || 0}${gear.length ? '   ' + gear.join('  ') : ''}`);
     this.drawGfx();
   }
 
@@ -208,9 +242,9 @@ export class UIScene extends Phaser.Scene {
     const g = this.gfx;
     g.clear();
     // HUD-Plakette
-    const pw = Math.max(this.tLevel.width, this.tHearts.width + this.tShield.width + 6, this.tScore.width) + 24;
-    g.fillStyle(0x0a0f1a, 0.8); g.fillRoundedRect(6, 4, pw, 66, 12);
-    g.lineStyle(1, 0xf5b942, 0.35); g.strokeRoundedRect(6, 4, pw, 66, 12);
+    const pw = Math.max(this.tLevel.width, this.tHearts.width + this.tShield.width + 6, this.tScore.width, this.tMoney.width) + 24;
+    g.fillStyle(0x0a0f1a, 0.8); g.fillRoundedRect(6, 4, pw, 84, 12);
+    g.lineStyle(1, 0xf5b942, 0.35); g.strokeRoundedRect(6, 4, pw, 84, 12);
 
     for (const b of this.topBtns) {
       if (!b.rect) continue;
@@ -240,9 +274,16 @@ export class UIScene extends Phaser.Scene {
       this.tBossName.setPosition(cw / 2, by - 21).setVisible(true);
     }
 
+    const sb = this.shopBtn;                                              // Händler-Knopf
+    if (sb && sb.visible && sb.cx !== undefined) {
+      g.fillStyle(0x000000, 0.35); g.fillRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2 + 4, sb.w, sb.h, 14);
+      g.fillStyle(0xf59e0b, 1); g.fillRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2, sb.w, sb.h, 14);
+      g.lineStyle(2, 0xfde68a, 1); g.strokeRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2, sb.w, sb.h, 14);
+    }
+
     const down = new Set(this.pressed.values());
     for (const b of this.ctl) {
-      if (b.cx === undefined) continue;
+      if (b.cx === undefined || b.visible === false) continue;
       const on = down.has(b.act);
       const sz = b.size * (on ? 0.94 : 1);
       const a = on ? 0.98 : 0.8;
@@ -257,6 +298,13 @@ export class UIScene extends Phaser.Scene {
 
   update(time, delta) {
     this.layout();      // reagiert auf Größen-/Orientierungswechsel
+    const showShop = this.shopNear && !this.modal;
+    if (showShop !== this.shopBtn.visible) {
+      this.shopBtn.visible = showShop;
+      this.shopBtn.text.setVisible(showShop);
+      this.shopBtn.zone.input.enabled = showShop;
+      this.drawGfx();
+    }
     if (this.chefUntil) this.drawChefWarning(time);
     if (this.bossData) {                                    // Leiste gleitet weich auf den echten Wert
       this.bossShown += (this.bossData.hp - this.bossShown) * Math.min(1, (delta / 1000) * 6);
@@ -280,6 +328,79 @@ export class UIScene extends Phaser.Scene {
     this.tChef.setPosition(cw / 2, ch * 0.27).setScale(1 + 0.07 * pulse).setColor(Math.floor(time / 140) % 2 ? '#fef08a' : '#fca5a5');
   }
 
+  /** Schuss-Knopf nur anzeigen, wenn das Luftdruckgewehr gekauft wurde; Munition anzeigen. */
+  syncGear() {
+    const h = this.hud, has = Boolean(h.up && h.up.rifle);
+    const b = this.ctl[5];
+    if (b.visible !== has) {
+      b.visible = has;
+      b.text.setVisible(has); b.subText.setVisible(has); b.zone.input.enabled = has;
+      if (!has) this.clearTouch();
+      this.drawGfx();
+    }
+    if (has) b.subText.setText(h.ammo > 0 ? `${h.ammo} SCHUSS` : 'LEER');
+  }
+
+  // ------------------------------------------------------------ Händler-Fenster
+  openShop(state) {
+    if (this.modal) return;
+    this.shopState = state;
+    this.shopMsg = { text: 'Willkommen! Was darf es sein?', color: '#94a3b8' };
+    this.openModal();
+    this.shopActive = true;
+    this.renderShop();
+  }
+
+  updateShop(state) {
+    if (!this.shopActive || !this.modal) return;
+    const r = state.result;
+    this.shopState = state;
+    if (r && r.ok) this.shopMsg = { text: `Gekauft: ${r.item.name} ✓`, color: '#86efac' };
+    else if (r && r.reason === 'poor') this.shopMsg = { text: 'Zu wenig Geld!', color: '#fca5a5' };
+    else if (r && (r.reason === 'max' || r.reason === 'full')) this.shopMsg = { text: r.reason === 'max' ? 'Schon auf Maximum.' : 'Munition ist voll.', color: '#fde68a' };
+    this.renderShop();
+  }
+
+  renderShop() {
+    const c = this.modal, st = this.shopState;
+    while (c.length > 1) c.removeAt(1, true);                     // alles außer dem abdunkelnden Hintergrund neu aufbauen
+    const { cw, ch } = this.size();
+    const pw = Math.min(cw - 16, 680), ph = Math.min(ch - 16, 396);
+    const px = (cw - pw) / 2, py = (ch - ph) / 2;
+    const panel = this.add.graphics();
+    panel.fillStyle(0x0f172a, 1); panel.fillRoundedRect(px, py, pw, ph, 18);
+    panel.lineStyle(3, 0xf5b942, 0.9); panel.strokeRoundedRect(px, py, pw, ph, 18);
+    c.add(panel);
+    c.add(this.txt('🛒 Händler', 18, '#fcd34d').setPosition(px + 16, py + 10));
+    c.add(this.txt(`€ ${st.money}`, 20, '#86efac').setOrigin(1, 0).setPosition(px + pw - 124, py + 10));
+    this.button(c, px + pw - 58, py + 24, 100, 30, '✕ Schließen', 0x1e293b, '#e2e8f0', 12, () => this.closeModal());
+
+    const top = py + 50, bottom = py + ph - 34;
+    const n = st.items.length, rowH = Math.min(68, (bottom - top) / n);
+    st.items.forEach((it, i) => {
+      const y = top + i * rowH, cy = y + rowH / 2;
+      const row = this.add.graphics();
+      row.fillStyle(0x16213a, 0.9); row.fillRoundedRect(px + 10, y + 2, pw - 20, rowH - 4, 10);
+      c.add(row);
+      c.add(this.txt(it.icon, 24, '#ffffff').setOrigin(0.5).setPosition(px + 36, cy));
+      c.add(this.txt(it.name, 14, '#f8fafc').setPosition(px + 62, y + 7));
+      c.add(this.txt(it.desc, 10, '#94a3b8', { wordWrap: { width: pw - 62 - 168 } }).setPosition(px + 62, y + 26));
+      // Stufenanzeige / Munitionsstand
+      const info = it.max ? '●'.repeat(it.level) + '○'.repeat(it.max - it.level) : (it.info ? `${it.info} Schuss` : '');
+      if (info) c.add(this.txt(info, 12, '#fde68a').setOrigin(1, 0.5).setPosition(px + pw - 150, cy));
+      // Kaufen-Knopf
+      const bx = px + pw - 76, bw = 120, bh = 34;
+      if (it.status === 'max' || it.status === 'full') {
+        c.add(this.txt(it.status === 'max' ? 'MAX' : 'VOLL', 14, '#94a3b8').setOrigin(0.5).setPosition(bx, cy));
+      } else if (it.status === 'poor') {
+        this.button(c, bx, cy, bw, bh, `${it.price} €`, 0x334155, '#94a3b8', 14, () => { this.shopMsg = { text: 'Zu wenig Geld!', color: '#fca5a5' }; this.renderShop(); });
+      } else {
+        this.button(c, bx, cy, bw, bh, `KAUFEN ${it.price} €`, 0x16a34a, '#ffffff', 13, () => this.game.events.emit('ui:buy', it.id));
+      }
+    });
+    c.add(this.txt(this.shopMsg.text, 13, this.shopMsg.color).setPosition(px + 16, py + ph - 26));
+  }
+
   // ----------------------------------------------------------------- Toast
   showToast(msg, ms = 3600) {
     this.toast.setText(msg).setAlpha(1);
@@ -301,6 +422,7 @@ export class UIScene extends Phaser.Scene {
   closeModal() {
     if (this.modal) this.modal.destroy();
     this.modal = null;
+    this.shopActive = false;
     this.game.events.emit('ui:modal', false);
   }
 

@@ -24,6 +24,7 @@ __m["src/assets.js"] = (function () {
 //    Rüstung:   <typ>_a1_0..7, _a2_, _a3_ (gepanzerte Monster; typ = rat | mouse | pigeon)
 //    Event:     tesla (200x80, Blick nach links; Trefferbox bei x14..186, y18..70)
 //    Huso-LKW:  huso_truck_r / huso_truck_l (240x110, Boden bei y=100, Körper bei x 20..220), proj_tire
+//    Shop:      shop (160x140, Boden bei y=136), rifle (44x16), proj_pellet (18x8), coin = Euro-Münze
 //    Projektile: proj_sack, proj_wave, barrier
 //    Ziele:     goal_gate, princess
 // ============================================================================
@@ -171,7 +172,24 @@ const HUSO_TRUCK = {
   lettering: 'Huso Islamovic Transporte'
 };
 
-return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS, CHEF_CHANCE, CHEF, HUSO_TRUCK };
+// ---------------------------------------------------------------------------
+// GELD & SHOP: Münzen geben 1 Euro (keine Punkte). Bosse lassen beim Tod Münzen fallen:
+// Boss-Nummer = Anzahl Euro (Huso 1, Vinko 2, Petru 3, Markus 4, Arni 5).
+// Der Händler steht nach den Bosskämpfen in Level 10/20/30/40 in der Arena (nach Arni endet das Spiel).
+// Insgesamt sind bis Level 40 höchstens ca. 160 € einsammelbar – man kann nicht alles kaufen.
+// ---------------------------------------------------------------------------
+const SHOP_LEVELS = [10, 20, 30, 40];
+const SWORD_REACH = 54;                 // Grundreichweite des Schwerts in px
+const SHOP = {
+  rifle: { icon: '🔫', name: 'Luftdruckgewehr',    desc: 'Schießt geradeaus (Taste F / 🔫-Knopf / Rechtsklick). Inkl. 10 Schuss.', price: 25, ammo: 10 },
+  ammo:  { icon: '🎯', name: 'Munition',           desc: '+10 Schuss für das Luftdruckgewehr (max. 40).', price: 6, pack: 10, max: 40 },
+  reach: { icon: '📏', name: 'Schwert: Reichweite', desc: '+25 % Reichweite pro Stufe.', prices: [15, 25, 40], step: 0.25 },
+  dmg:   { icon: '⚔️', name: 'Schwert: Schaden',   desc: '+1 Schaden pro Schlag pro Stufe.', prices: [30, 55] },
+  shoes: { icon: '👟', name: 'Sprungschuhe',        desc: 'Du springst pro Stufe 12 % höher.', prices: [20, 35], step: 0.12 }
+};
+const RIFLE = { speed: 950, cooldown: 0.38, damage: 1, range: 0.85 };   // range = Flugzeit in s
+
+return { STAGE_H, MAX_LEVEL, hex, GRAINS, getGrainForLevel, BOSS_LEVELS, BOSS_DEFS, CHEF_CHANCE, CHEF, HUSO_TRUCK, SHOP_LEVELS, SWORD_REACH, SHOP, RIFLE };
 })();
 
 // ===== src/textures.js =====
@@ -533,9 +551,12 @@ function cabTex(scene, w, h, color) {
 
 // ------------------------------------------------------- Sammelobjekte/Ziele
 function makeObjects(scene) {
-  make(scene, 'coin', 24, 24, (c) => {
-    c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(12, 12, 8, 0, TAU); c.fill();
+  make(scene, 'coin', 24, 24, (c) => {                      // Euro-Münze
+    const g = c.createRadialGradient(10, 9, 1, 12, 12, 10); g.addColorStop(0, '#fde68a'); g.addColorStop(1, '#f59e0b');
+    c.fillStyle = g; c.beginPath(); c.arc(12, 12, 9.5, 0, TAU); c.fill();
     c.strokeStyle = '#fffbeb'; c.lineWidth = 1.5; c.stroke();
+    c.strokeStyle = '#b45309'; c.lineWidth = 1; c.beginPath(); c.arc(12, 12, 7, 0, TAU); c.stroke();
+    c.fillStyle = '#92400e'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('€', 12, 12.8);
   });
   make(scene, 'heart', 28, 26, (c) => {
     c.translate(14, 13);
@@ -890,6 +911,82 @@ function makeHusoTruck(scene) {
   });
 }
 
+// ---------------------------------------------------------- Händler & Gewehr
+// Händlerstand 160x140, Boden bei y = 136 (Ankerpunkt: Mitte unten).
+const SHOP_TEX = { w: 160, h: 140, groundY: 136 };
+
+function drawShop(c) {
+  const font = '"Trebuchet MS","Segoe UI",sans-serif';
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(80, 136, 68, 5, 0, 0, TAU); c.fill();
+
+  // Pfosten + Rückwand
+  c.fillStyle = '#78350f'; c.fillRect(14, 40, 7, 96); c.fillRect(139, 40, 7, 96);
+  c.fillStyle = '#1f2937'; c.fillRect(21, 44, 118, 62);
+  c.fillStyle = '#374151'; c.fillRect(21, 70, 118, 4);                                    // Regalbrett
+  for (const [x, col] of [[28, '#ef4444'], [38, '#3b82f6'], [48, '#22c55e'], [112, '#a855f7'], [122, '#f59e0b']]) {
+    c.fillStyle = col; c.fillRect(x, 58, 7, 12);                                          // Waren im Regal
+  }
+
+  // Händler (hinter dem Tresen): Schürze, Kopf, Hut, Bart
+  c.fillStyle = '#f1f5f9'; c.fillRect(60, 72, 40, 30);                                    // Hemd
+  c.fillStyle = '#15803d'; c.beginPath(); c.roundRect(64, 76, 32, 30, 5); c.fill();       // Schürze
+  c.strokeStyle = '#14532d'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#f0c9a0'; c.beginPath(); c.arc(80, 60, 13, 0, TAU); c.fill();            // Kopf
+  c.fillStyle = '#78350f'; c.beginPath(); c.ellipse(80, 66, 10, 6, 0, 0, TAU); c.fill();  // Bart
+  c.fillStyle = '#f0c9a0'; c.beginPath(); c.ellipse(80, 63, 5, 2.6, 0, 0, TAU); c.fill(); // Mund-Bereich
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.3; c.beginPath(); c.arc(80, 62.6, 3.2, 0.2, Math.PI - 0.2); c.stroke();   // Lächeln
+  c.fillStyle = '#111827'; c.beginPath(); c.arc(74.5, 56, 1.6, 0, TAU); c.arc(85.5, 56, 1.6, 0, TAU); c.fill();       // Augen
+  c.fillStyle = 'rgba(239,68,68,0.35)'; c.beginPath(); c.arc(70, 61, 3, 0, TAU); c.arc(90, 61, 3, 0, TAU); c.fill();  // Wangen
+  c.fillStyle = '#7c2d12'; c.beginPath(); c.ellipse(80, 50, 19, 4.5, 0, 0, TAU); c.fill();                           // Hutkrempe
+  c.beginPath(); c.roundRect(68, 36, 24, 15, [8, 8, 2, 2]); c.fill();                                                  // Hut
+  c.fillStyle = '#fbbf24'; c.fillRect(68, 46, 24, 3.5);                                                                // Hutband
+  c.fillStyle = '#ef4444'; c.beginPath(); c.moveTo(90, 44); c.quadraticCurveTo(100, 34, 98, 28); c.quadraticCurveTo(95, 36, 88, 42); c.fill();   // Feder
+
+  // Tresen
+  c.fillStyle = '#a16207'; c.fillRect(12, 102, 136, 34);
+  c.strokeStyle = '#713f12'; c.lineWidth = 1.5;
+  for (const x of [46, 80, 114]) { c.beginPath(); c.moveTo(x, 104); c.lineTo(x, 135); c.stroke(); }
+  c.fillStyle = '#ca8a04'; c.fillRect(8, 95, 144, 9); c.strokeRect(8, 95, 144, 9);
+
+  // Waren auf dem Tresen: Gewehr, Stiefel, Schwert
+  c.fillStyle = '#92400e'; c.fillRect(20, 90, 14, 5);                                    // Gewehr-Schaft
+  c.fillStyle = '#94a3b8'; c.fillRect(32, 91, 26, 3); c.fillStyle = '#cbd5e1'; c.fillRect(34, 94, 18, 2);
+  c.fillStyle = '#7c2d12'; c.beginPath(); c.roundRect(106, 82, 9, 13, [2, 2, 0, 0]); c.fill(); c.fillRect(106, 91, 15, 4);   // Stiefel
+  c.beginPath(); c.roundRect(122, 82, 9, 13, [2, 2, 0, 0]); c.fill(); c.fillRect(122, 91, 15, 4);
+  c.strokeStyle = '#e2e8f0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(66, 94); c.lineTo(100, 84); c.stroke();           // Schwert
+  c.strokeStyle = '#facc15'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(70, 87.5); c.lineTo(72.5, 93); c.stroke();
+
+  // Markise (rot-weiß gestreift, Wellenkante)
+  const n = 10, w = 148 / n;
+  for (let i = 0; i < n; i++) {
+    const x = 6 + i * w; c.fillStyle = i % 2 ? '#f8fafc' : '#dc2626';
+    c.fillRect(x, 22, w, 16); c.beginPath(); c.arc(x + w / 2, 38, w / 2, 0, Math.PI); c.fill();
+  }
+  c.strokeStyle = '#7f1d1d'; c.lineWidth = 1.3; c.strokeRect(6, 22, 148, 16);
+
+  // Schild
+  c.fillStyle = '#78350f'; c.beginPath(); c.roundRect(48, 2, 64, 20, 4); c.fill();
+  c.fillStyle = '#fde68a'; c.font = `bold 14px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SHOP', 80, 12.5);
+}
+
+function makeShopTextures(scene) {
+  make(scene, 'shop', SHOP_TEX.w, SHOP_TEX.h, drawShop);
+  make(scene, 'rifle', 44, 16, (c) => {                         // Gewehr-Overlay (zeigt nach rechts)
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = '#7c2d12'; c.beginPath(); c.moveTo(1, 5); c.lineTo(14, 4); c.lineTo(16, 10); c.lineTo(8, 13); c.lineTo(1, 11); c.closePath(); c.fill();   // Schaft
+    c.fillStyle = '#94a3b8'; c.fillRect(14, 4.5, 28, 3.2);                                                                                                  // Lauf
+    c.fillStyle = '#cbd5e1'; c.fillRect(14, 8.5, 20, 3); c.strokeStyle = '#64748b'; c.lineWidth = 1; c.strokeRect(14, 8.5, 20, 3);                          // Luftzylinder
+    c.fillStyle = '#334155'; c.fillRect(20, 1, 10, 3.2);                                                                                                    // Zielfernrohr
+  });
+  make(scene, 'proj_pellet', 18, 8, (c) => {                    // Kugel mit Leuchtspur (fliegt nach rechts)
+    const g = c.createLinearGradient(0, 0, 18, 0); g.addColorStop(0, 'rgba(253,230,138,0)'); g.addColorStop(1, 'rgba(253,230,138,0.9)');
+    c.fillStyle = g; c.fillRect(0, 2.5, 14, 3);
+    c.fillStyle = '#fef3c7'; c.beginPath(); c.arc(14, 4, 3.2, 0, TAU); c.fill();
+    c.strokeStyle = '#f59e0b'; c.lineWidth = 1; c.stroke();
+  });
+}
+
 function generateAllTextures(scene) {
   makePlayerFrames(scene);
   makeEnemyFrames(scene);
@@ -897,10 +994,11 @@ function generateAllTextures(scene) {
   makeObjects(scene);
   makeBossTextures(scene);
   makeHusoTruck(scene);
+  makeShopTextures(scene);
   make(scene, 'tesla', TESLA_TEX.w, TESLA_TEX.h, drawTesla);
 }
 
-return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, TRUCK_TEX, generateAllTextures };
+return { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, TESLA_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex, BOSS_TEX, BOSS_POSES, TRUCK_TEX, SHOP_TEX, generateAllTextures };
 })();
 
 // ===== src/scenes/BootScene.js =====
@@ -1165,9 +1263,12 @@ function finishDeath(g) {
   let tower = false;
   for (const o of lv.obstacles) if (o.tower && !o.destroyed) { o.disabled = false; tower = true; g.h.sparks(o.x + o.w / 2, o.y, '#fde047', 6); }
   g.addScore(1000 * b.tier, bx, b.y - 20, true);
+  g.dropCoins(bx, b.y + b.h * 0.4, b.tier);                      // Boss-Beute: Nummer des Bosses = Euro
   g.h.sound.levelClear();
   g.shake = 0.5;
-  g.h.toast(tower ? `${b.name} besiegt! Die Prinzessin erscheint – rette sie!` : `${b.name} besiegt! Das Tor ist offen!`, 4200);
+  if (lv.shop) { lv.shop.active = true; g.h.shopAppear(lv.shop); }
+  g.h.toast(tower ? `${b.name} besiegt! Die Prinzessin erscheint – rette sie!`
+    : lv.shop ? `${b.name} besiegt! Sammle die Münzen – der Händler ist da!` : `${b.name} besiegt! Das Tor ist offen!`, 4600);
   g.h.boss({ visible: false });
   g.save();
   g.h.hud();
@@ -1354,7 +1455,7 @@ return { TRUCK_STATES, makeBoss, hitBoss, updateBoss, updateProjectiles };
 // ===== src/levels.js =====
 __m["src/levels.js"] = (function () {
 // Deterministischer Level-Generator (50 Level) – reine Daten, kein Rendering.
-const { getGrainForLevel, BOSS_DEFS } = __m["src/config.js"];
+const { getGrainForLevel, BOSS_DEFS, SHOP_LEVELS } = __m["src/config.js"];
 const { makeBoss } = __m["src/boss.js"];
 
 function createRng(seed) {
@@ -1716,6 +1817,7 @@ function buildLevel(levelNum) {
   const bossDef = BOSS_DEFS[lv];
   let arena = null;
   let boss = null;
+  let shop = null;
   let finalW = worldW;
   if (bossDef) {
     const arenaW = lv === 50 ? 900 : 760;
@@ -1727,6 +1829,7 @@ function buildLevel(levelNum) {
     }
     targetX += arenaW;                                          // Tor / Prinzessin wandern ans Arena-Ende
     boss = makeBoss(lv, arena, groundY);
+    if (SHOP_LEVELS.includes(lv)) shop = { x: targetX - 200, active: false };      // Händler erscheint nach dem Bosskampf
   }
 
   // Rüstung: Monster mit mehr HP als in der Ursprungsversion tragen sichtbar eine Rüstung.
@@ -1746,6 +1849,7 @@ function buildLevel(levelNum) {
     worldW: finalW,
     arena,
     boss,
+    shop,
     segments,
     obstacles,
     enemies,
@@ -1772,8 +1876,8 @@ return { buildLevel };
 // ===== src/input.js =====
 __m["src/input.js"] = (function () {
 // Gemeinsamer Eingabezustand: Tastatur + Touch-Buttons werden zusammengeführt.
-const kb = { left: false, right: false, up: false, down: false, attack: false };
-const touch = { left: false, right: false, up: false, down: false, attack: false };
+const kb = { left: false, right: false, up: false, down: false, attack: false, shoot: false };
+const touch = { left: false, right: false, up: false, down: false, attack: false, shoot: false };
 
 function getInput() {
   return {
@@ -1781,7 +1885,8 @@ function getInput() {
     right: kb.right || touch.right,
     up: kb.up || touch.up,
     down: kb.down || touch.down,
-    attack: kb.attack || touch.attack
+    attack: kb.attack || touch.attack,
+    shoot: kb.shoot || touch.shoot
   };
 }
 
@@ -1790,21 +1895,23 @@ const KEYMAP = {
   ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up', Space: 'up',
   ArrowDown: 'down', KeyS: 'down',
-  KeyJ: 'attack', KeyK: 'attack', KeyZ: 'attack', KeyX: 'attack', Enter: 'attack'
+  KeyJ: 'attack', KeyK: 'attack', KeyZ: 'attack', KeyX: 'attack', Enter: 'attack',
+  KeyF: 'shoot', KeyL: 'shoot'
 };
 
-function bindKeyboard({ onAttack, onReset, onUnlock }) {
+function bindKeyboard({ onAttack, onReset, onUnlock, onInteract }) {
   window.addEventListener('keydown', (e) => {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;   // z. B. Namenseingabe
     const act = KEYMAP[e.code];
-    if (act || e.code === 'KeyR') e.preventDefault();
+    if (act || e.code === 'KeyR' || e.code === 'KeyE') e.preventDefault();
     onUnlock && onUnlock();
     if (act) {
       kb[act] = true;
       if (act === 'attack' && !e.repeat) onAttack && onAttack();
     }
     if (e.code === 'KeyR' && !e.repeat) onReset && onReset();
+    if (e.code === 'KeyE' && !e.repeat) onInteract && onInteract();
   });
   window.addEventListener('keyup', (e) => {
     const act = KEYMAP[e.code];
@@ -1898,7 +2005,7 @@ return { loadSave, writeSave };
 __m["src/logic.js"] = (function () {
 // Spiellogik OHNE Phaser-Abhängigkeit: Physik, Kampf, Gegner-KI, Fortschritt.
 // Das Rendering (scenes/GameScene.js) liest nur den Zustand und setzt Sprites.
-const { MAX_LEVEL, CHEF, CHEF_CHANCE } = __m["src/config.js"];
+const { MAX_LEVEL, CHEF, CHEF_CHANCE, SHOP, SWORD_REACH, RIFLE } = __m["src/config.js"];
 const { buildLevel } = __m["src/levels.js"];
 const { getInput } = __m["src/input.js"];
 const { resolveX, resolveY } = __m["src/collide.js"];
@@ -1912,7 +2019,8 @@ class GameLogic {
    */
   constructor(hooks) {
     this.h = Object.assign({
-      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {}
+      view: () => ({ l: 0, r: 1300 }), chef() {}, structureDestroyed() {}, armorBreak() {},
+      money() {}, shopAppear() {}, shopNear() {}, shopOpen() {}
     }, hooks);
     this.chefChance = CHEF_CHANCE;           // 5 % pro Level (zum Testen überschreibbar)
     this.chef = null;
@@ -1920,6 +2028,11 @@ class GameLogic {
     const sv = loadSave();
     this.maxUnlocked = sv.maxUnlocked;
     this.score = 0;                          // Punkte zählen pro Run (Start bei 0)
+    this.money = 0;                          // Euro (Münzen), pro Run
+    this.ammo = 0;                           // Munition fürs Luftdruckgewehr
+    this.up = { rifle: 0, reach: 0, dmg: 0, shoes: 0 };   // gekaufte Upgrades (Stufen)
+    this.bullets = [];
+    this.shopNear = false;
     this.runCounter = 1;
     this.run = { id: 1, cleared: 0, valid: true };   // Run = Spielstart bis Game Over/Sieg
     this.levelNum = 1;
@@ -1940,7 +2053,7 @@ class GameLogic {
       onGround: false, crouching: false,
       hp, maxHp: 5,                 // rote Herzen (auffüllbar)
       shield, maxShield: 5,         // blaue Herzen (Schild, nicht auffüllbar, geht zuerst verloren)
-      invuln: 0.35, slashTimer: 0, slashCd: 0,
+      invuln: 0.35, slashTimer: 0, slashCd: 0, shootCd: 0, shootTimer: 0,
       stride: 0, stepCd: 0,
       safeX: x, safeY: y            // letzte sichere Bodenposition (für Neustart nach Grubensturz)
     };
@@ -1952,6 +2065,7 @@ class GameLogic {
     this.runCounter += 1;
     this.run = { id: this.runCounter, cleared: 0, valid: levelNum === 1 };
     this.score = 0;
+    this.money = 0; this.ammo = 0; this.up = { rifle: 0, reach: 0, dmg: 0, shoes: 0 };
     this.loadLevel(levelNum, false);
   }
 
@@ -1996,6 +2110,7 @@ class GameLogic {
     this.loadLevel(this.levelNum, false);
     if (st) {
       this.player.hp = st.hp; this.player.shield = st.shield; this.score = st.score;
+      this.money = st.money; this.ammo = st.ammo; this.up = { ...st.up };
       this.start = st;
       this.h.hud();
     }
@@ -2018,7 +2133,9 @@ class GameLogic {
     const hp = keepHp ? this.player.hp : 5;
     const shield = keepHp ? this.player.shield : 0;
     this.player = this.newPlayer(this.level.spawn.x, this.level.spawn.y, hp, shield);
-    this.start = { hp, shield, score: this.score };
+    this.start = { hp, shield, score: this.score, money: this.money, ammo: this.ammo, up: { ...this.up } };
+    this.bullets = [];
+    this.shopNear = false;
     this.save();
     this.h.levelLoaded();
     this.h.hud();
@@ -2167,6 +2284,18 @@ class GameLogic {
   }
 
   // ---------------------------------------------------------------- Kampf
+  /** Monster besiegt (Schwert oder Gewehr): Punkte, Effekte. */
+  slayEnemy(e) {
+    e.alive = false;
+    this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
+    this.save();
+    this.h.hud();
+    this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
+  }
+
+  get swordReach() { return SWORD_REACH * (1 + SHOP.reach.step * this.up.reach); }
+  get swordDamage() { return 1 + this.up.dmg; }
+
   performSlash() {
     const p = this.player;
     if (this.paused || p.slashCd > 0) return;
@@ -2174,34 +2303,142 @@ class GameLogic {
     p.slashCd = 0.3;
     this.h.sound.slash();
 
-    const reachW = 54, reachH = 44;
+    const reachW = this.swordReach, reachH = 44;
+    const dmg = this.swordDamage;
     const hx = p.facing === 1 ? p.x + p.w - 4 : p.x - reachW + 4;
     const hy = p.y + 4;
     this.slashes.push({
       x: p.facing === 1 ? p.x + p.w + 8 : p.x - 8,
-      y: p.y + p.h * 0.44, facing: p.facing, life: 0.15, maxLife: 0.15
+      y: p.y + p.h * 0.44, facing: p.facing, life: 0.15, maxLife: 0.15, reach: reachW
     });
 
     for (const e of this.level.enemies) {
       if (!e.alive) continue;
       const hit = hx < e.x + e.w && hx + reachW > e.x && hy < e.y + e.h && hy + reachH > e.y;
       if (!hit) continue;
-      const slain = this.damageEnemy(e, 1);
+      const slain = this.damageEnemy(e, dmg);
       e.vx = p.facing * 185;
       e.knock = 0.15;
       if (e.type === 'pigeon') e.vy = -115;
       this.hitStop = 0.032;
-      if (slain) {
-        e.alive = false;
-        this.addScore(e.minion ? 0 : e.type === 'rat' ? 250 : e.type === 'pigeon' ? 180 : 120, e.x + e.w * 0.5, e.y - 6);
-        this.save();
-        this.h.hud();
-        this.h.sparks(e.x + e.w * 0.5, e.y + e.h * 0.5, '#fb923c', 12);
-      }
+      if (slain) this.slayEnemy(e);
     }
 
     const bs = this.level.boss;
-    if (bs && hx < bs.x + bs.w && hx + reachW > bs.x && hy < bs.y + bs.h && hy + reachH > bs.y) hitBoss(this, 1);
+    if (bs && hx < bs.x + bs.w && hx + reachW > bs.x && hy < bs.y + bs.h && hy + reachH > bs.y) hitBoss(this, dmg);
+  }
+
+  // ------------------------------------------------------ Luftdruckgewehr
+  shoot(dir) {
+    const p = this.player;
+    if (this.paused || !this.up.rifle || p.shootCd > 0) return false;
+    if (this.ammo <= 0) {
+      p.shootCd = 0.45;
+      this.h.sound.empty();
+      this.h.toast('Keine Munition! Beim Händler nachkaufen.', 1400);
+      return false;
+    }
+    if (dir) p.facing = dir;
+    const f = p.facing;
+    this.ammo -= 1;
+    p.shootCd = RIFLE.cooldown;
+    p.shootTimer = 0.2;
+    this.bullets.push({ x: p.x + p.w / 2 + f * 22, y: p.y + 20, w: 12, h: 6, vx: f * RIFLE.speed, life: RIFLE.range, dir: f });
+    this.h.sound.shot();
+    this.h.sparks(p.x + p.w / 2 + f * 28, p.y + 23, '#fde68a', 4);
+    this.h.hud();
+    return true;
+  }
+
+  updateBullets(dt) {
+    const lv = this.level;
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const q = this.bullets[i];
+      q.x += q.vx * dt;
+      q.life -= dt;
+      let dead = q.life <= 0 || q.x < 0 || q.x > lv.worldW;
+      const hit = (r) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y;
+      if (!dead) {                                                // massive Hindernisse stoppen die Kugel
+        for (const o of lv.obstacles) {
+          if (o.oneWay || o.disabled || !hit(o)) continue;
+          dead = true; this.h.sparks(q.x, q.y, '#cbd5e1', 4); break;
+        }
+      }
+      if (!dead) {
+        for (const e of lv.enemies) {
+          if (!e.alive || !hit(e)) continue;
+          const slain = this.damageEnemy(e, RIFLE.damage);
+          e.vx = q.dir * 120; e.knock = 0.1;
+          if (slain) this.slayEnemy(e);
+          dead = true; break;
+        }
+      }
+      const bs = lv.boss;
+      if (!dead && bs && bs.state !== 'dormant' && bs.state !== 'dead' && !bs.truck && hit(bs)) {
+        if (!hitBoss(this, RIFLE.damage)) this.h.sparks(q.x, q.y, '#cbd5e1', 4);     // Boss gerade unverwundbar
+        dead = true;
+      }
+      if (dead) this.bullets.splice(i, 1);
+    }
+  }
+
+  // ------------------------------------------------------------- Geld & Shop
+  addMoney(n, x, y) {
+    this.money += n;
+    if (x !== undefined) this.h.money(x, y, n);
+    this.h.hud();
+  }
+
+  /** Lässt n Euro-Münzen aus der Position (x,y) herausspringen (Boss-Beute). */
+  dropCoins(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      this.level.pickups.push({
+        kind: 'coin', x, y, r: 11, taken: false, bob: 0, drop: true, rest: false,
+        vx: (i - (n - 1) / 2) * 70 + (Math.random() - 0.5) * 40, vy: -280 - Math.random() * 150, delay: 0.5
+      });
+    }
+  }
+
+  /** Angebot des Händlers für den aktuellen Spielstand. */
+  shopItems() {
+    const items = [];
+    const have = this.money;
+    const mk = (id, extra) => {
+      const base = SHOP[id];
+      const it = { id, icon: base.icon, name: base.name, desc: base.desc, ...extra };
+      it.status = it.status || (have < it.price ? 'poor' : 'ok');
+      return it;
+    };
+    if (!this.up.rifle) items.push(mk('rifle', { price: SHOP.rifle.price }));
+    else items.push(mk('ammo', { price: SHOP.ammo.price, status: this.ammo >= SHOP.ammo.max ? 'full' : undefined, info: `${this.ammo}/${SHOP.ammo.max}` }));
+    for (const id of ['reach', 'dmg', 'shoes']) {
+      const prices = SHOP[id].prices, lvl = this.up[id];
+      items.push(mk(id, { price: prices[Math.min(lvl, prices.length - 1)], level: lvl, max: prices.length, status: lvl >= prices.length ? 'max' : undefined }));
+    }
+    return items;
+  }
+
+  buy(id) {
+    const item = this.shopItems().find((i) => i.id === id);
+    if (!item) return { ok: false, reason: 'unknown' };
+    if (item.status === 'max' || item.status === 'full') return { ok: false, reason: item.status };
+    if (this.money < item.price) return { ok: false, reason: 'poor' };
+    this.money -= item.price;
+    if (id === 'rifle') { this.up.rifle = 1; this.ammo += SHOP.rifle.ammo; }
+    else if (id === 'ammo') this.ammo = Math.min(SHOP.ammo.max, this.ammo + SHOP.ammo.pack);
+    else this.up[id] += 1;
+    this.h.sound.cash();
+    this.h.hud();
+    return { ok: true, item };
+  }
+
+  /** Händler ansprechen (nur in seiner Nähe, nur nach dem Bosskampf). */
+  tryOpenShop() {
+    const sh = this.level && this.level.shop;
+    if (!sh || !sh.active || this.paused) return false;
+    if (!this.shopNear) { this.h.toast('Geh näher zum Händler.', 1400); return false; }
+    this.h.shopOpen();
+    return true;
   }
 
   damagePlayer(fromX, label) {
@@ -2256,10 +2493,13 @@ class GameLogic {
     const p = this.player;
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.slashTimer > 0) p.slashTimer = Math.max(0, p.slashTimer - dt);
+    if (p.shootCd > 0) p.shootCd = Math.max(0, p.shootCd - dt);
+    if (p.shootTimer > 0) p.shootTimer = Math.max(0, p.shootTimer - dt);
     if (p.slashCd > 0) p.slashCd = Math.max(0, p.slashCd - dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt);
 
     if (input.attack) this.performSlash();
+    if (input.shoot) this.shoot(0);
 
     const goLeft = input.left && !input.right;
     const goRight = input.right && !input.left;
@@ -2281,7 +2521,7 @@ class GameLogic {
     }
 
     if (input.up && p.onGround) {
-      p.vy = -500 * grain.jumpMult;
+      p.vy = -500 * grain.jumpMult * (1 + SHOP.shoes.step * this.up.shoes);
       p.onGround = false;
       sound.jump();
       this.h.grain(p.x + p.w * 0.5, p.y + p.h, grain, 6, 65);
@@ -2352,9 +2592,27 @@ class GameLogic {
       this.h.toast('In den Getreideschacht gefallen — zurück zur letzten sicheren Stelle!');
     }
 
-    // Pickups
+    // Pickups (fallende Boss-Münzen hüpfen erst auf dem Boden aus)
     for (const pk of lv.pickups) {
-      if (pk.taken) continue;
+      if (pk.drop && !pk.rest && !pk.taken) {
+        pk.vy += 900 * dt; pk.x += pk.vx * dt; pk.y += pk.vy * dt;
+        // Münzen bleiben im erreichbaren Bereich der Arena (nicht hinter dem Weltrand, nicht im Turm von Level 50)
+        const A = lv.arena;
+        if (A) {
+          let maxX = Math.min(A.right, lv.worldW - 50);
+          for (const o of lv.obstacles) if (o.tower) maxX = Math.min(maxX, o.baseX - 30);
+          if (!lv.goal.isPrincess) maxX = Math.min(maxX, lv.goal.x - 60);      // nicht am Tor: sonst endet das Level beim Einsammeln
+          const minX = A.x1 + 30;
+          if (pk.x < minX) { pk.x = minX; pk.vx = Math.abs(pk.vx) * 0.5; }
+          else if (pk.x > maxX) { pk.x = maxX; pk.vx = -Math.abs(pk.vx) * 0.5; }
+        }
+        if (pk.y >= lv.groundY - 14) {
+          pk.y = lv.groundY - 14;
+          if (Math.abs(pk.vy) > 140) { pk.vy *= -0.4; pk.vx *= 0.6; } else { pk.rest = true; pk.vx = 0; pk.vy = 0; }
+        }
+      }
+      if (pk.delay > 0) pk.delay -= dt;
+      if (pk.taken || pk.delay > 0) continue;
       const dist = Math.hypot(p.x + p.w * 0.5 - pk.x, p.y + p.h * 0.5 - pk.y);
       if (dist < pk.r + 22) {
         pk.taken = true;
@@ -2364,13 +2622,20 @@ class GameLogic {
           this.h.toast(this.heartMessage(this.gainHeart()), 2200);
         } else {
           sound.potion();
-          this.addScore(150, pk.x, pk.y - 14);
+          this.addMoney(1, pk.x, pk.y - 14);                       // Münze = 1 Euro (keine Punkte mehr)
           this.h.grain(pk.x, pk.y, grain, 5, 60);
         }
         this.save();
         this.h.hud();
       }
     }
+
+    // Händler in Reichweite?
+    const sh = lv.shop;
+    const near = Boolean(sh && sh.active && Math.abs(p.x + p.w * 0.5 - sh.x) < 95);
+    if (near !== this.shopNear) { this.shopNear = near; this.h.shopNear(near); }
+
+    this.updateBullets(dt);
 
     // Gegner
     for (const e of lv.enemies) {
@@ -2686,6 +2951,20 @@ class SoundEngine {
     this.tone(900, 300, 0.18, 'triangle', 0.08);
     this.noise(0.12, 0.07, 2500);
   }
+
+  shot() {
+    this.tone(1300, 260, 0.09, 'square', 0.06);
+    this.noise(0.05, 0.06, 3200);
+  }
+
+  empty() {
+    this.tone(180, 150, 0.05, 'square', 0.05);
+  }
+
+  cash() {
+    this.tone(1175, 1175, 0.07, 'triangle', 0.08);
+    this.tone(1568, 1568, 0.16, 'triangle', 0.08, 0.07);
+  }
 }
 
 return { SoundEngine };
@@ -2697,7 +2976,7 @@ const { STAGE_H, GRAINS, hex } = __m["src/config.js"];
 const { GameLogic } = __m["src/logic.js"];
 const { SoundEngine } = __m["src/audio.js"];
 const { bindKeyboard } = __m["src/input.js"];
-const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
+const { PJ_FRAMES, PJ_ORIGIN, ENEMY_FRAMES, BOSS_TEX, TESLA_TEX, TRUCK_TEX, SHOP_TEX, PAD, palletTex, bigbagTex, trailerTex, cabTex } = __m["src/textures.js"];
 
 const TAU = Math.PI * 2;
 
@@ -2712,6 +2991,7 @@ class GameScene extends Phaser.Scene {
     this.silos = [];
     this.camX = 0;
     this.projSprites = new Map();
+    this.bulletSprites = new Map();
     this.dpr = this.registry.get('dpr') || 1;
 
     this.cameras.main.setBackgroundColor('#0b101a');
@@ -2728,6 +3008,10 @@ class GameScene extends Phaser.Scene {
       grain: (x, y, g, n, spread) => this.grainBurst(x, y, g, n, spread),
       levelLoaded: () => this.buildWorld(),
       points: (x, y, n, big) => this.pointsPopup(x, y, n, big),
+      money: (x, y, n) => this.moneyPopup(x, y, n),
+      shopAppear: (sh) => this.shopAppearFx(sh),
+      shopNear: (near) => this.game.events.emit('shop:near', near),
+      shopOpen: () => this.game.events.emit('shop:open', this.shopPayload()),
       boss: (d) => this.game.events.emit('boss', d),
       view: () => ({ l: this.camX, r: this.camX + (this.viewW || 1100) }),
       chef: (d) => this.game.events.emit('chef', d),
@@ -2742,6 +3026,8 @@ class GameScene extends Phaser.Scene {
     this.playerSprite = this.add.image(0, 0, 'pj_idle_0').setDepth(20)
       .setOrigin(PJ_ORIGIN.x / PJ_ORIGIN.w, PJ_ORIGIN.y / PJ_ORIGIN.h);
 
+    this.rifleSprite = this.add.image(0, 0, 'rifle').setDepth(21).setOrigin(0.15, 0.5).setVisible(false);
+
     // Brücke zur UI
     const ev = this.game.events;
     ev.on('ui:ready', () => { this.emitHud(); });
@@ -2749,12 +3035,19 @@ class GameScene extends Phaser.Scene {
     ev.on('ui:reset', () => this.logic.restartLevel());
     ev.on('ui:level', (n) => this.logic.startRun(n));
     ev.on('ui:again', () => this.logic.startRun(1));
+    ev.on('ui:act', (a) => { if (a === 'attack') this.logic.performSlash(); else this.logic.shoot(0); });
+    ev.on('ui:shopReq', () => this.logic.tryOpenShop());
+    ev.on('ui:buy', (id) => {
+      const result = this.logic.buy(id);
+      this.game.events.emit('shop:state', { ...this.shopPayload(), result });
+    });
     ev.on('ui:sound', () => this.sound2.toggle());
     ev.on('ui:unlock', () => this.sound2.unlock());
 
     bindKeyboard({
       onAttack: () => this.logic.performSlash(),
       onReset: () => this.logic.restartLevel(),
+      onInteract: () => this.logic.tryOpenShop(),
       onUnlock: () => this.sound2.unlock()
     });
 
@@ -2767,8 +3060,19 @@ class GameScene extends Phaser.Scene {
       const ui = this.scene.get('UI');
       if (ui && ui.isOverUI && ui.isOverUI(p.x / this.dpr, p.y / this.dpr)) return;
       this.sound2.unlock();
+      const L = this.logic, lv = L.level, pl = L.player;
+      const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+      const sh = lv && lv.shop;
+      if (sh && sh.active && Math.abs(wp.x - sh.x) < 80 && wp.y > lv.groundY - 150 && wp.y < lv.groundY + 6) {   // Händler anklicken
+        L.tryOpenShop();
+        return;
+      }
+      if (p.rightButtonDown && p.rightButtonDown()) {                          // Rechtsklick: Luftdruckgewehr zur Klickseite
+        L.shoot(wp.x < pl.x + pl.w / 2 ? -1 : 1);
+        return;
+      }
       this.heldAttack.add(p.id);
-      this.logic.performSlash();
+      L.performSlash();
     });
     this.input.on('pointerup', (p) => this.heldAttack.delete(p.id));
     this.input.on('pointerupoutside', (p) => this.heldAttack.delete(p.id));
@@ -2778,11 +3082,17 @@ class GameScene extends Phaser.Scene {
     this.logic.loadLevel(1, false);
   }
 
+  shopPayload() {
+    const l = this.logic;
+    return { money: l.money, ammo: l.ammo, up: { ...l.up }, items: l.shopItems() };
+  }
+
   emitHud() {
     const l = this.logic, p = l.player;
     this.game.events.emit('hud', {
       hp: p.hp, maxHp: p.maxHp, shield: p.shield, level: l.levelNum,
-      grain: l.level ? l.level.grain.name : '', score: Math.floor(l.score)
+      grain: l.level ? l.level.grain.name : '', score: Math.floor(l.score),
+      money: l.money, ammo: l.ammo, up: { ...l.up }
     });
   }
 
@@ -2797,6 +3107,8 @@ class GameScene extends Phaser.Scene {
     this.barrier = null;
     if (this.teslaSprite) { this.teslaSprite.destroy(); this.teslaSprite = null; }
     if (this.bossTruck) { this.bossTruck.destroy(); this.bossTruck = null; }
+    for (const sp of this.bulletSprites.values()) sp.destroy();
+    this.bulletSprites.clear();
 
     const lv = this.logic.level;
     const gi = GRAINS.indexOf(lv.grain);
@@ -2839,6 +3151,16 @@ class GameScene extends Phaser.Scene {
     // Gegner
     for (const e of lv.enemies) {
       e.sprite = add(this.add.image(0, 0, `${e.type}_0`).setDepth(15));
+    }
+
+    // Händlerstand (erscheint nach dem Bosskampf)
+    if (lv.shop) {
+      const sh = lv.shop, zoom = this.cameras.main.zoom || 1;
+      sh.sprite = add(this.add.image(sh.x, lv.groundY, 'shop').setOrigin(0.5, SHOP_TEX.groundY / SHOP_TEX.h).setDepth(4).setVisible(false));
+      sh.bubble = add(this.add.text(sh.x, lv.groundY - 150, '🛒 Händler', {
+        fontFamily: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif", fontSize: '16px', fontStyle: 'bold',
+        color: '#fde68a', stroke: '#1c1002', strokeThickness: 4
+      }).setOrigin(0.5, 1).setDepth(61).setResolution(Math.max(1, zoom)).setVisible(false));
     }
 
     // Boss-Arena: Boss-Sprite (erst sichtbar, wenn der Kampf beginnt) + Absperrung links
@@ -2894,6 +3216,25 @@ class GameScene extends Phaser.Scene {
       delay: big ? 700 : 380, duration: big ? 800 : 620, ease: 'Sine.In',
       onComplete: () => t.destroy()
     });
+  }
+
+  moneyPopup(x, y, n) {
+    const zoom = this.cameras.main.zoom || 1;
+    const t = this.add.text(x + (Math.random() - 0.5) * 8, y, `+${n} €`, {
+      fontFamily: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif", fontSize: '17px', fontStyle: 'bold',
+      color: '#86efac', stroke: '#052e16', strokeThickness: 4
+    }).setOrigin(0.5, 1).setDepth(60).setResolution(Math.max(1, zoom)).setScale(0.6);
+    this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.Out' });
+    this.tweens.add({ targets: t, y: y - 42, alpha: 0, delay: 350, duration: 600, ease: 'Sine.In', onComplete: () => t.destroy() });
+  }
+
+  shopAppearFx(sh) {
+    const lv = this.logic.level;
+    this.sparks(sh.x, lv.groundY - 60, '#fde047', 16);
+    if (sh.sprite) {
+      sh.sprite.setScale(0.3);
+      this.tweens.add({ targets: sh.sprite, scaleX: 1, scaleY: 1, duration: 380, ease: 'Back.Out' });
+    }
   }
 
   // -------------------------------------------------------------- Partikel
@@ -2961,9 +3302,32 @@ class GameScene extends Phaser.Scene {
 
     // Pickups
     for (const pk of lv.pickups) {
+      if (!pk.sprite && !pk.taken) { pk.sprite = this.add.image(pk.x, pk.y, pk.kind).setDepth(8); this.world.push(pk.sprite); }   // Boss-Münzen
       if (!pk.sprite) continue;
       if (pk.taken) { pk.sprite.setVisible(false); continue; }
-      pk.sprite.y = pk.y + Math.sin(now * 4 + pk.bob) * 4;
+      pk.sprite.x = pk.x;
+      pk.sprite.y = pk.y + (pk.drop && !pk.rest ? 0 : Math.sin(now * 4 + pk.bob) * 4);
+    }
+
+    // Händler: sichtbar sobald der Boss besiegt ist
+    const shop = lv.shop;
+    if (shop && shop.sprite) {
+      shop.sprite.setVisible(shop.active);
+      if (shop.bubble) { shop.bubble.setVisible(shop.active); shop.bubble.y = lv.groundY - 150 + Math.sin(now * 3) * 3; }
+    }
+
+    // Luftdruckgewehr: Overlay am Spieler beim Schuss + Kugeln
+    const rs = this.rifleSprite;
+    if (p.shootTimer > 0) {
+      rs.setVisible(true).setFlipX(p.facing === -1).setPosition(p.x + p.w / 2 + p.facing * 8, p.y + 24 + (p.crouching ? 10 : 0));
+    } else rs.setVisible(false);
+    for (const q of L.bullets) {
+      let sp = this.bulletSprites.get(q);
+      if (!sp) { sp = this.add.image(0, 0, 'proj_pellet').setDepth(18).setFlipX(q.dir < 0); this.bulletSprites.set(q, sp); }
+      sp.setPosition(q.x + (q.dir > 0 ? 3 : 9), q.y + 3);
+    }
+    for (const [q, sp] of this.bulletSprites) {
+      if (!L.bullets.includes(q)) { sp.destroy(); this.bulletSprites.delete(q); }
     }
 
     // Ziel pulsiert
@@ -3117,8 +3481,9 @@ class GameScene extends Phaser.Scene {
     for (const sl of this.logic.slashes) {
       g.lineStyle(4, 0xfef08a, sl.life / sl.maxLife);
       g.beginPath();
-      if (sl.facing === 1) g.arc(sl.x - 10, sl.y, 27, -0.7, 0.7);
-      else g.arc(sl.x + 10, sl.y, 27, Math.PI - 0.7, Math.PI + 0.7);
+      const R = 27 * ((sl.reach || 54) / 54);                       // größerer Bogen bei Reichweiten-Upgrade
+      if (sl.facing === 1) g.arc(sl.x - 10, sl.y, R, -0.7, 0.7);
+      else g.arc(sl.x + 10, sl.y, R, Math.PI - 0.7, Math.PI + 0.7);
       g.strokePath();
     }
   }
@@ -3415,6 +3780,9 @@ class UIScene extends Phaser.Scene {
     this.tBossName = this.txt('', 13, '#fde68a', { stroke: '#1c1002', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(2).setVisible(false);
     this.tLevel = this.txt('', 13, '#fcd34d');
     this.tScore = this.txt('', 12, '#6ee7b7');
+    this.tMoney = this.txt('', 12, '#fde68a');
+    this.shopNear = false;
+    this.shopActive = false;
     this.toast = this.txt('', 13, '#fde68a', { backgroundColor: 'rgba(2,6,23,0.82)', padding: { x: 12, y: 5 } })
       .setOrigin(0.5, 0).setAlpha(0).setDepth(5);
 
@@ -3438,25 +3806,38 @@ class UIScene extends Phaser.Scene {
       { act: 'right', label: '▶', sub: 'RECHTS', round: false, fill: 0x0f172a, stroke: 0x64748b, tc: '#ffffff' },
       { act: 'down', label: '▼', sub: 'BLOCK', round: false, fill: 0x0f172a, stroke: 0xf59e0b, tc: '#fcd34d' },
       { act: 'attack', label: '⚔️', sub: 'SCHWERT', round: true, fill: 0xf59e0b, stroke: 0xfde68a, tc: '#0f172a' },
-      { act: 'up', label: '▲', sub: 'SPRUNG', round: true, fill: 0x2563eb, stroke: 0xbae6fd, tc: '#ffffff' }
+      { act: 'up', label: '▲', sub: 'SPRUNG', round: true, fill: 0x2563eb, stroke: 0xbae6fd, tc: '#ffffff' },
+      { act: 'shoot', label: '🔫', sub: 'SCHUSS', round: true, fill: 0x0f766e, stroke: 0x5eead4, tc: '#ffffff', visible: false }
     ];
     for (const b of this.ctl) {
       b.text = this.txt(b.label, 24, b.tc).setOrigin(0.5).setDepth(2);
       b.subText = this.txt(b.sub, 9, b.tc).setOrigin(0.5).setDepth(2);
       b.zone = this.add.zone(0, 0, 10, 10).setInteractive().setDepth(3);
+      if (b.visible === false) { b.text.setVisible(false); b.subText.setVisible(false); b.zone.input.enabled = false; }
       b.zone.on('pointerdown', (p) => {
         this.game.events.emit('ui:unlock');
         this.pressed.set(p.id, b.act);
         this.syncTouch();
+        if (b.act === 'attack' || b.act === 'shoot') this.game.events.emit('ui:act', b.act);   // sofort auslösen (auch bei kurzem Tippen/Ruckeln)
       });
     }
+    // Händler-Knopf: erscheint in der Nähe des Händlers (am PC: Taste E oder Händler anklicken)
+    this.shopBtn = { visible: false, cx: undefined };
+    this.shopBtn.text = this.txt('🛒 HÄNDLER (E)', 14, '#0f172a').setOrigin(0.5).setDepth(2).setVisible(false);
+    this.shopBtn.zone = this.add.zone(0, 0, 10, 10).setInteractive().setDepth(3);
+    this.shopBtn.zone.input.enabled = false;
+    this.shopBtn.zone.on('pointerdown', () => { this.game.events.emit('ui:unlock'); this.game.events.emit('ui:shopReq'); });
+
     this.input.on('pointerup', (p) => this.release(p.id));
     this.input.on('pointerupoutside', (p) => this.release(p.id));
     this.input.on('gameout', () => { this.pressed.clear(); this.syncTouch(); });
 
     // Events vom Spiel
     const ev = this.game.events;
-    ev.on('hud', (h) => { this.hud = h; this.refreshHud(); });
+    ev.on('hud', (h) => { this.hud = h; this.refreshHud(); this.syncGear(); });
+    ev.on('shop:near', (near) => { this.shopNear = near; });
+    ev.on('shop:open', (st) => this.openShop(st));
+    ev.on('shop:state', (st) => this.updateShop(st));
     ev.on('toast', (m, ms) => this.showToast(m, ms));
     ev.on('boss', (d) => {
       if (!d.visible) { this.bossData = null; this.tBossName.setVisible(false); this.drawGfx(); return; }
@@ -3519,8 +3900,10 @@ class UIScene extends Phaser.Scene {
   /** Liegt der Punkt (in CSS-Pixeln) auf einem Button oder in einem offenen Menü? Dann kein Klick-Angriff. */
   isOverUI(x, y) {
     if (this.modal) return true;
+    const sb = this.shopBtn;
+    if (sb && sb.visible && Math.abs(x - sb.cx) <= sb.w / 2 + 6 && Math.abs(y - sb.cy) <= sb.h / 2 + 6) return true;
     for (const b of this.ctl) {
-      if (b.cx === undefined) continue;
+      if (b.cx === undefined || b.visible === false) continue;
       const r = b.size / 2 + 8;
       if (Math.abs(x - b.cx) <= r && Math.abs(y - b.cy) <= r) return true;
     }
@@ -3547,6 +3930,7 @@ class UIScene extends Phaser.Scene {
     this.tHearts.setPosition(14, 9);
     this.tLevel.setPosition(14, 31);
     this.tScore.setPosition(14, 50);
+    this.tMoney.setPosition(14, 68);
     this.tScore.setVisible(true);
     this.toast.setPosition(cw / 2, 8);
 
@@ -3577,6 +3961,14 @@ class UIScene extends Phaser.Scene {
     place(J, cw - m - js / 2, ch - m - js / 2, js);
     place(A, cw - m - js - 12 - s / 2, ch - m - s / 2, s);
     A.text.setFontSize(Math.round(s * 0.34));
+    const S = this.ctl[5], ss = s * 0.82;
+    place(S, A.cx, A.cy - s / 2 - 10 - ss / 2, ss);
+    S.text.setFontSize(Math.round(ss * 0.36));
+
+    // Händler-Knopf (erscheint in Händlernähe)
+    const sb = this.shopBtn;
+    sb.cx = cw / 2; sb.cy = ch - m - 26; sb.w = 168; sb.h = 46;
+    sb.text.setPosition(sb.cx, sb.cy); sb.zone.setPosition(sb.cx, sb.cy).setSize(sb.w + 8, sb.h + 8);
 
     this.refreshHud();
     this.drawGfx();
@@ -3590,6 +3982,13 @@ class UIScene extends Phaser.Scene {
     this.tShield.setText('♥'.repeat(h.shield || 0)).setPosition(14 + this.tHearts.width + 6, 9);
     this.tLevel.setText(`LVL ${h.level}/${MAX_LEVEL}  |  ${h.grain}`);
     this.tScore.setText(`${String(h.score).padStart(6, '0')} Pkt`);
+    const up = h.up || {};
+    const gear = [];
+    if (up.rifle) gear.push(`🔫${h.ammo}`);
+    if (up.dmg) gear.push(`⚔+${up.dmg}`);
+    if (up.reach) gear.push(`📏${up.reach}`);
+    if (up.shoes) gear.push(`👟${up.shoes}`);
+    this.tMoney.setText(`€ ${h.money || 0}${gear.length ? '   ' + gear.join('  ') : ''}`);
     this.drawGfx();
   }
 
@@ -3597,9 +3996,9 @@ class UIScene extends Phaser.Scene {
     const g = this.gfx;
     g.clear();
     // HUD-Plakette
-    const pw = Math.max(this.tLevel.width, this.tHearts.width + this.tShield.width + 6, this.tScore.width) + 24;
-    g.fillStyle(0x0a0f1a, 0.8); g.fillRoundedRect(6, 4, pw, 66, 12);
-    g.lineStyle(1, 0xf5b942, 0.35); g.strokeRoundedRect(6, 4, pw, 66, 12);
+    const pw = Math.max(this.tLevel.width, this.tHearts.width + this.tShield.width + 6, this.tScore.width, this.tMoney.width) + 24;
+    g.fillStyle(0x0a0f1a, 0.8); g.fillRoundedRect(6, 4, pw, 84, 12);
+    g.lineStyle(1, 0xf5b942, 0.35); g.strokeRoundedRect(6, 4, pw, 84, 12);
 
     for (const b of this.topBtns) {
       if (!b.rect) continue;
@@ -3629,9 +4028,16 @@ class UIScene extends Phaser.Scene {
       this.tBossName.setPosition(cw / 2, by - 21).setVisible(true);
     }
 
+    const sb = this.shopBtn;                                              // Händler-Knopf
+    if (sb && sb.visible && sb.cx !== undefined) {
+      g.fillStyle(0x000000, 0.35); g.fillRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2 + 4, sb.w, sb.h, 14);
+      g.fillStyle(0xf59e0b, 1); g.fillRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2, sb.w, sb.h, 14);
+      g.lineStyle(2, 0xfde68a, 1); g.strokeRoundedRect(sb.cx - sb.w / 2, sb.cy - sb.h / 2, sb.w, sb.h, 14);
+    }
+
     const down = new Set(this.pressed.values());
     for (const b of this.ctl) {
-      if (b.cx === undefined) continue;
+      if (b.cx === undefined || b.visible === false) continue;
       const on = down.has(b.act);
       const sz = b.size * (on ? 0.94 : 1);
       const a = on ? 0.98 : 0.8;
@@ -3646,6 +4052,13 @@ class UIScene extends Phaser.Scene {
 
   update(time, delta) {
     this.layout();      // reagiert auf Größen-/Orientierungswechsel
+    const showShop = this.shopNear && !this.modal;
+    if (showShop !== this.shopBtn.visible) {
+      this.shopBtn.visible = showShop;
+      this.shopBtn.text.setVisible(showShop);
+      this.shopBtn.zone.input.enabled = showShop;
+      this.drawGfx();
+    }
     if (this.chefUntil) this.drawChefWarning(time);
     if (this.bossData) {                                    // Leiste gleitet weich auf den echten Wert
       this.bossShown += (this.bossData.hp - this.bossShown) * Math.min(1, (delta / 1000) * 6);
@@ -3669,6 +4082,79 @@ class UIScene extends Phaser.Scene {
     this.tChef.setPosition(cw / 2, ch * 0.27).setScale(1 + 0.07 * pulse).setColor(Math.floor(time / 140) % 2 ? '#fef08a' : '#fca5a5');
   }
 
+  /** Schuss-Knopf nur anzeigen, wenn das Luftdruckgewehr gekauft wurde; Munition anzeigen. */
+  syncGear() {
+    const h = this.hud, has = Boolean(h.up && h.up.rifle);
+    const b = this.ctl[5];
+    if (b.visible !== has) {
+      b.visible = has;
+      b.text.setVisible(has); b.subText.setVisible(has); b.zone.input.enabled = has;
+      if (!has) this.clearTouch();
+      this.drawGfx();
+    }
+    if (has) b.subText.setText(h.ammo > 0 ? `${h.ammo} SCHUSS` : 'LEER');
+  }
+
+  // ------------------------------------------------------------ Händler-Fenster
+  openShop(state) {
+    if (this.modal) return;
+    this.shopState = state;
+    this.shopMsg = { text: 'Willkommen! Was darf es sein?', color: '#94a3b8' };
+    this.openModal();
+    this.shopActive = true;
+    this.renderShop();
+  }
+
+  updateShop(state) {
+    if (!this.shopActive || !this.modal) return;
+    const r = state.result;
+    this.shopState = state;
+    if (r && r.ok) this.shopMsg = { text: `Gekauft: ${r.item.name} ✓`, color: '#86efac' };
+    else if (r && r.reason === 'poor') this.shopMsg = { text: 'Zu wenig Geld!', color: '#fca5a5' };
+    else if (r && (r.reason === 'max' || r.reason === 'full')) this.shopMsg = { text: r.reason === 'max' ? 'Schon auf Maximum.' : 'Munition ist voll.', color: '#fde68a' };
+    this.renderShop();
+  }
+
+  renderShop() {
+    const c = this.modal, st = this.shopState;
+    while (c.length > 1) c.removeAt(1, true);                     // alles außer dem abdunkelnden Hintergrund neu aufbauen
+    const { cw, ch } = this.size();
+    const pw = Math.min(cw - 16, 680), ph = Math.min(ch - 16, 396);
+    const px = (cw - pw) / 2, py = (ch - ph) / 2;
+    const panel = this.add.graphics();
+    panel.fillStyle(0x0f172a, 1); panel.fillRoundedRect(px, py, pw, ph, 18);
+    panel.lineStyle(3, 0xf5b942, 0.9); panel.strokeRoundedRect(px, py, pw, ph, 18);
+    c.add(panel);
+    c.add(this.txt('🛒 Händler', 18, '#fcd34d').setPosition(px + 16, py + 10));
+    c.add(this.txt(`€ ${st.money}`, 20, '#86efac').setOrigin(1, 0).setPosition(px + pw - 124, py + 10));
+    this.button(c, px + pw - 58, py + 24, 100, 30, '✕ Schließen', 0x1e293b, '#e2e8f0', 12, () => this.closeModal());
+
+    const top = py + 50, bottom = py + ph - 34;
+    const n = st.items.length, rowH = Math.min(68, (bottom - top) / n);
+    st.items.forEach((it, i) => {
+      const y = top + i * rowH, cy = y + rowH / 2;
+      const row = this.add.graphics();
+      row.fillStyle(0x16213a, 0.9); row.fillRoundedRect(px + 10, y + 2, pw - 20, rowH - 4, 10);
+      c.add(row);
+      c.add(this.txt(it.icon, 24, '#ffffff').setOrigin(0.5).setPosition(px + 36, cy));
+      c.add(this.txt(it.name, 14, '#f8fafc').setPosition(px + 62, y + 7));
+      c.add(this.txt(it.desc, 10, '#94a3b8', { wordWrap: { width: pw - 62 - 168 } }).setPosition(px + 62, y + 26));
+      // Stufenanzeige / Munitionsstand
+      const info = it.max ? '●'.repeat(it.level) + '○'.repeat(it.max - it.level) : (it.info ? `${it.info} Schuss` : '');
+      if (info) c.add(this.txt(info, 12, '#fde68a').setOrigin(1, 0.5).setPosition(px + pw - 150, cy));
+      // Kaufen-Knopf
+      const bx = px + pw - 76, bw = 120, bh = 34;
+      if (it.status === 'max' || it.status === 'full') {
+        c.add(this.txt(it.status === 'max' ? 'MAX' : 'VOLL', 14, '#94a3b8').setOrigin(0.5).setPosition(bx, cy));
+      } else if (it.status === 'poor') {
+        this.button(c, bx, cy, bw, bh, `${it.price} €`, 0x334155, '#94a3b8', 14, () => { this.shopMsg = { text: 'Zu wenig Geld!', color: '#fca5a5' }; this.renderShop(); });
+      } else {
+        this.button(c, bx, cy, bw, bh, `KAUFEN ${it.price} €`, 0x16a34a, '#ffffff', 13, () => this.game.events.emit('ui:buy', it.id));
+      }
+    });
+    c.add(this.txt(this.shopMsg.text, 13, this.shopMsg.color).setPosition(px + 16, py + ph - 26));
+  }
+
   // ----------------------------------------------------------------- Toast
   showToast(msg, ms = 3600) {
     this.toast.setText(msg).setAlpha(1);
@@ -3690,6 +4176,7 @@ class UIScene extends Phaser.Scene {
   closeModal() {
     if (this.modal) this.modal.destroy();
     this.modal = null;
+    this.shopActive = false;
     this.game.events.emit('ui:modal', false);
   }
 
