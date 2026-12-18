@@ -91,20 +91,23 @@ In **jedem Level** (auch in Boss-Leveln, dort zur Hälfte mitten im Bosskampf) b
 Die Wahrscheinlichkeit ändert man in `CHEF_CHANCE`, Tempo/Schaden/Warnzeit in `CHEF` (beides in `src/config.js`).
 
 ## Geld & Shop
-- **Euro statt Punkte:** Jede eingesammelte **Münze gibt 1 €** (keine Punkte mehr). Der Kontostand steht im HUD (`€ 12`).
-- **Boss-Beute:** Jeder Boss lässt beim Besiegen Münzen fallen – **Huso 1 €, Vinko 2 €, Petru 3 €, Markus 4 €** (Arni 5 €, aber danach gibt es keinen Händler mehr).
+- **Euro statt Punkte:** Jede Münze gibt **1 €** (keine Punkte). Der Kontostand steht im HUD (`€ 12`).
+- **So kommt Geld zusammen:**
+  - **1 Münze pro Level** liegt am Boden.
+  - **Jeder Boss lässt 10 Münzen fallen** (sie springen aus ihm heraus und müssen eingesammelt werden).
+  - **Besiegte Monster lassen eine Münze herausspringen: Ratte 1 €, Taube 1 €, Maus 0 €.** Egal, wer sie besiegt (Schwert, Gewehr, Draufspringen, Tesla) und egal, ob gepanzert. Monster, die in eine Grube fallen, lassen nichts fallen.
 - **Der Händler** erscheint **nach jedem Bosskampf (Level 10, 20, 30, 40)** in der Arena neben dem Tor. Geh zu ihm und tippe auf den 🛒-Knopf (PC: Taste **E** oder den Händler anklicken). Du kannst so oft einkaufen, wie du willst, bevor du durch das Tor gehst.
-- Bis Level 40 kannst du höchstens ca. 160 € einsammeln – man kann **nicht alles** kaufen und muss auswählen.
+- **Maximal verdienbar** (alles eingesammelt, alle Ratten und Tauben besiegt): 46 € bis Shop 1, 111 € bis Shop 2, 195 € bis Shop 3, 306 € bis Shop 4. Alles zusammen kostet 370 € – man muss auswählen.
 
 | Angebot | Wirkung | Preis |
 |---|---|---|
-| 🔫 Luftdruckgewehr | schießt geradeaus (1 Schaden), inkl. 10 Schuss | 25 € |
-| 🎯 Munition (statt Gewehr, wenn du es schon hast) | +10 Schuss, maximal 40 | 6 € |
-| 📏 Schwert: Reichweite | +25 % pro Stufe, 3 Stufen | 15 / 25 / 40 € |
-| ⚔️ Schwert: Schaden | +1 Schaden pro Schlag, 2 Stufen | 30 / 55 € |
-| 👟 Sprungschuhe | +12 % Sprunghöhe pro Stufe, 2 Stufen | 20 / 35 € |
+| 🔫 Luftdruckgewehr | schießt geradeaus (1 Schaden), inkl. 10 Schuss | 38 € |
+| 🎯 Munition (statt Gewehr, wenn du es schon hast) | +10 Schuss, maximal 40 | 9 € |
+| 📏 Schwert: Reichweite | +25 % pro Stufe, 3 Stufen | 23 / 38 / 60 € |
+| ⚔️ Schwert: Schaden | +1 Schaden pro Schlag, 2 Stufen | 45 / 83 € |
+| 👟 Sprungschuhe | +12 % Sprunghöhe pro Stufe, 2 Stufen | 30 / 53 € |
 
-Geld, Munition und Upgrades gelten **pro Run** (Game Over oder „Von vorne anfangen" setzt alles zurück). Beim Level-Neustart (↻/R) werden Geld und Käufe auf den Stand vom Levelbeginn zurückgesetzt, damit man Münzen nicht durch Neustarten farmen kann. Preise und Werte stehen in `SHOP` in `src/config.js`.
+Geld, Munition und Upgrades gelten **pro Run** (Game Over oder „Von vorne anfangen" setzt alles zurück). Beim Level-Neustart (↻/R) werden Geld und Käufe auf den Stand vom Levelbeginn zurückgesetzt, damit man Münzen nicht durch Neustarten farmen kann. Preise und Beute stehen in `SHOP`, `BOSS_COINS` und `ENEMY_COINS` in `src/config.js`.
 
 ## Bosse
 Am Ende von Level **10, 20, 30, 40** wartet ein Mini-Boss, in **Level 50** der End-Boss. Betrittst du die Arena am Levelende, erscheint der Boss, hinter dir wird abgesperrt (kein Zurück) und oben erscheint seine **Lebensleiste**. Das Tor (bzw. in Level 50 Turm und Prinzessin) öffnet sich erst, wenn der Boss besiegt ist. Vor und in der Arena liegen rote Herzen.

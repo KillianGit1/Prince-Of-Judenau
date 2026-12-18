@@ -1,0 +1,34 @@
+name: Android APK bauen
+# Manuell starten: Repo -> Tab "Actions" -> "Android APK bauen" -> "Run workflow".
+# Die fertige APK liegt danach unter dem Lauf bei "Artifacts" (und bei Versions-Tags v* unter "Releases").
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: APK bauen
+        run: bash tools/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prince-of-judenau-apk
+          path: prince-of-judenau.apk
+      - name: Release anlegen (nur bei Tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: prince-of-judenau.apk
